@@ -1,0 +1,274 @@
+package main
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// ── 全局 ──
+
+var ProjectRoot string
+
+// generateCSRFToken 生成一个随机的 CSRF token
+func generateCSRFToken() string {
+	b := make([]byte, 16)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func main() {
+	// 确定项目根目录（go-server 的上级目录）
+	exe, _ := os.Executable()
+	exeDir := filepath.Dir(exe)
+	// 开发时可能在 go-server/ 内运行
+	if _, err := os.Stat(filepath.Join(exeDir, "..", "frontend")); err == nil {
+		ProjectRoot = filepath.Join(exeDir, "..")
+	} else if _, err := os.Stat(filepath.Join(exeDir, "frontend")); err == nil {
+		ProjectRoot = exeDir
+	} else {
+		// 使用工作目录
+		wd, _ := os.Getwd()
+		if _, err := os.Stat(filepath.Join(wd, "frontend")); err == nil {
+			ProjectRoot = wd
+		} else {
+			ProjectRoot = filepath.Join(wd, "..")
+		}
+	}
+	ProjectRoot, _ = filepath.Abs(ProjectRoot)
+	log.Printf("📂 项目根目录: %s", ProjectRoot)
+
+	// 初始化上传目录
+	BLOG_UPLOAD_DIR = filepath.Join(ProjectRoot, "uploads", "blog")
+	os.MkdirAll(BLOG_UPLOAD_DIR, 0755)
+
+	// 初始化
+	InitDB(ProjectRoot)
+	initNAS()
+	initGraphQLResolvers()
+	go collectStats() // 后台系统监控
+	go startOCRService() // 后台启动 ddddocr OCR 服务
+
+	// 创建路由
+	mux := http.NewServeMux()
+
+	// ══════════════════════════════
+	// Auth 路由
+	// ══════════════════════════════
+	mux.HandleFunc("POST /api/auth/register", handleRegister)
+	mux.HandleFunc("POST /api/auth/login", handleLogin)
+	mux.HandleFunc("POST /api/auth/logout", handleLogout)
+	mux.HandleFunc("GET /api/auth/me", AuthRequired(handleMe))
+	mux.HandleFunc("GET /api/auth/profile", AuthRequired(handleGetProfile))
+	mux.HandleFunc("PUT /api/auth/profile", AuthRequired(handleUpdateProfile))
+	mux.HandleFunc("POST /api/auth/avatar", AuthRequired(handleUploadAvatar))
+	mux.HandleFunc("GET /api/user/{id}", handleUserPublicInfo)
+
+	// User CRUD
+	mux.HandleFunc("GET /api/users", handleListUsers)
+	mux.HandleFunc("GET /api/users/{id}", handleGetUser)
+	mux.HandleFunc("PUT /api/users/{id}", handleUpdateUser)
+	mux.HandleFunc("DELETE /api/users/{id}", handleDeleteUser)
+
+	// ══════════════════════════════
+	// Blog / Wall 路由
+	// ══════════════════════════════
+	mux.HandleFunc("GET /api/blog/categories", handleGetCategories)
+	mux.HandleFunc("GET /api/blog/categories/{category}/stats", handleCategoryStats)
+	mux.HandleFunc("GET /api/blog/posts", handleGetPosts)
+	mux.HandleFunc("GET /api/blog/posts/{id}", handleGetPost)
+	mux.HandleFunc("POST /api/blog/posts", AuthRequired(handleCreatePost))
+	mux.HandleFunc("DELETE /api/blog/posts/{id}", AuthRequired(handleDeletePost))
+	mux.HandleFunc("POST /api/blog/posts/{id}/like", handleLikePost)
+	mux.HandleFunc("GET /api/blog/posts/{id}/comments", handleGetComments)
+	mux.HandleFunc("POST /api/blog/posts/{id}/comments", AuthRequired(handleCreateComment))
+
+	// Blog articles
+	mux.HandleFunc("GET /api/blog/articles/categories", handleGetBlogCategories)
+	mux.HandleFunc("GET /api/blog/articles", handleGetArticles)
+	mux.HandleFunc("POST /api/blog/articles", AuthRequired(handleCreateArticle))
+
+	// Notifications
+	mux.HandleFunc("GET /api/notifications", AuthRequired(handleGetNotifications))
+	mux.HandleFunc("POST /api/notifications/read", AuthRequired(handleMarkNotificationsRead))
+	mux.HandleFunc("GET /api/notifications/unread-count", AuthRequired(handleUnreadCount))
+
+	// Upload & Feedback
+	mux.HandleFunc("POST /api/blog/upload", AuthRequired(handleUploadFile))
+	mux.HandleFunc("POST /api/feedback", handleSubmitFeedback)
+	mux.HandleFunc("GET /api/feedback/status", handleFeedbackStatus)
+
+	// ══════════════════════════════
+	// Teach 路由
+	// ══════════════════════════════
+	mux.HandleFunc("POST /api/teach/login", handleTeachLogin)
+	mux.HandleFunc("POST /api/teach/quick-login", handleTeachQuickLogin)
+	mux.HandleFunc("POST /api/teach/schedule", handleGetSchedule)
+	mux.HandleFunc("POST /api/teach/grades", handleGetGrades)
+	mux.HandleFunc("POST /api/teach/evaluation", handleTeachEvaluation)
+	mux.HandleFunc("POST /api/teach/courses", handleTeachCourses)
+
+	// ══════════════════════════════
+	// NAS 路由
+	// ══════════════════════════════
+	mux.HandleFunc("GET /api/nas/files", AuthRequired(handleNASListFiles))
+	mux.HandleFunc("POST /api/nas/upload", AuthRequired(handleNASUpload))
+	mux.HandleFunc("GET /api/nas/download", handleNASDownload)
+	mux.HandleFunc("DELETE /api/nas/delete", AuthRequired(handleNASDelete))
+	mux.HandleFunc("POST /api/nas/rename", AuthRequired(handleNASRename))
+	mux.HandleFunc("POST /api/nas/toggle-share", AuthRequired(handleNASToggleShare))
+
+	// ══════════════════════════════
+	// GraphQL 端点
+	// ══════════════════════════════
+	mux.HandleFunc("POST /graphql", handleGraphQL)
+	mux.HandleFunc("GET /graphql", handleGraphQL)
+
+	// ══════════════════════════════
+	// 系统监控 / 日志
+	// ══════════════════════════════
+	mux.HandleFunc("GET /api/system/stats", handleSystemStats)
+	mux.HandleFunc("GET /api/csrf-token", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		token := generateCSRFToken()
+		http.SetCookie(w, &http.Cookie{Name: "csrf_token", Value: token, Path: "/", HttpOnly: false, SameSite: http.SameSiteLaxMode})
+		json.NewEncoder(w).Encode(map[string]string{"csrf_token": token})
+	})
+	mux.HandleFunc("GET /api/encoding", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		encoding := "identity"
+		if strings.Contains(r.Header.Get("Accept-Encoding"), "br") {
+			encoding = "br"
+		} else if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+			encoding = "gzip"
+		}
+		json.NewEncoder(w).Encode(map[string]string{"encoding": encoding})
+	})
+	mux.HandleFunc("GET /events", handleLogEvents)
+	mux.HandleFunc("GET /db/api", handleDBAPI)
+	mux.HandleFunc("DELETE /db/api/delete", handleDBDelete)
+
+	// ══════════════════════════════
+	// Yooc 反向代理
+	// ══════════════════════════════
+	mux.HandleFunc("/yooc/", handleYoocProxy)
+
+	// ══════════════════════════════
+	// 静态文件（前端 SPA）
+	// ══════════════════════════════
+	frontendDir := filepath.Join(ProjectRoot, "frontend")
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		// 如果是 /uploads/ 或 /images/ 静态资源
+		if strings.HasPrefix(r.URL.Path, "/uploads/") {
+			http.StripPrefix("/uploads/", http.FileServer(http.Dir(filepath.Join(ProjectRoot, "uploads")))).ServeHTTP(w, r)
+			return
+		}
+
+		// SPA: 尝试从 frontend/ 目录返回文件
+		path := r.URL.Path
+		if path == "/" {
+			path = "/index.html"
+		}
+
+		filePath := filepath.Join(frontendDir, filepath.Clean(path))
+		if _, err := os.Stat(filePath); err == nil {
+			// 确保 .wasm 和 .js 文件有正确的 MIME 类型
+			// 避免 SPA fallback 导致 module 脚本被当作 text/html 返回
+			switch {
+			case strings.HasSuffix(path, ".wasm"):
+				w.Header().Set("Content-Type", "application/wasm")
+			case strings.HasSuffix(path, ".js"):
+				w.Header().Set("Content-Type", "application/javascript")
+			case strings.HasSuffix(path, ".mjs"):
+				w.Header().Set("Content-Type", "application/javascript")
+			}
+			http.ServeFile(w, r, filePath)
+			return
+		}
+
+		// SPA fallback: 返回 index.html
+		http.ServeFile(w, r, filepath.Join(frontendDir, "index.html"))
+	})
+
+	// 组装中间件
+	var handler http.Handler = mux
+	handler = RequestLogMiddleware(handler)
+	handler = CORSMiddleware(handler)
+	handler = SecurityMiddleware(handler)
+
+	// ── 日志监控独立端口 ──
+	logPort := os.Getenv("LOG_PORT")
+	if logPort == "" {
+		logPort = "8001"
+	}
+	go startLogServer(logPort, ProjectRoot, mux)
+
+	// ── 启动 ──
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8000"
+	}
+	addr := "0.0.0.0:" + port
+
+	fmt.Println("╔══════════════════════════════════════════╗")
+	fmt.Println("║     🚀 Personal Website (Go)             ║")
+	fmt.Println("╠══════════════════════════════════════════╣")
+	fmt.Printf("║  Main:    http://localhost:%s           ║\n", port)
+	fmt.Printf("║  Logs:    http://localhost:%s           ║\n", logPort)
+	fmt.Println("║  /api/*   → Backend API                  ║")
+	fmt.Println("║  /yooc/*  → Yooc.me Proxy                ║")
+	fmt.Println("║  /*       → Frontend SPA                  ║")
+	fmt.Println("╚══════════════════════════════════════════╝")
+
+	log.Fatal(http.ListenAndServe(addr, handler))
+}
+
+// startLogServer 在独立端口启动日志监控页面服务
+func startLogServer(port string, projectRoot string, mainMux *http.ServeMux) {
+	logMux := http.NewServeMux()
+	frontendDir := filepath.Join(projectRoot, "frontend")
+
+	// 日志页面需要的 API 端点 — 代理到主 mux
+	logMux.HandleFunc("GET /events", handleLogEvents)
+	logMux.HandleFunc("GET /api/system/stats", handleSystemStats)
+	logMux.HandleFunc("GET /db/api", handleDBAPI)
+	logMux.HandleFunc("DELETE /db/api/delete", handleDBDelete)
+
+	// 日志页面静态文件
+	logMux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		path := r.URL.Path
+		if path == "/" || path == "" {
+			path = "/logs.html"
+		}
+
+		// 允许的文件：logs.html, logs-db.html, logs.css, logs.js
+		allowed := map[string]bool{
+			"/logs.html":    true,
+			"/logs-db.html": true,
+			"/logs.css":     true,
+			"/logs.js":      true,
+		}
+
+		if allowed[path] {
+			http.ServeFile(w, r, filepath.Join(frontendDir, filepath.Clean(path)))
+			return
+		}
+
+		// 其他请求重定向到日志首页
+		http.Redirect(w, r, "/", http.StatusFound)
+	})
+
+	var logHandler http.Handler = logMux
+	logHandler = CORSMiddleware(logHandler)
+
+	addr := "0.0.0.0:" + port
+	if err := http.ListenAndServe(addr, logHandler); err != nil {
+		log.Printf("⚠️  日志端口 %s 启动失败: %v", port, err)
+	}
+}

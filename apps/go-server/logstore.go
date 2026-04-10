@@ -1,0 +1,497 @@
+package main
+
+import (
+	"bytes"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+)
+
+// ══════════════════════════════════════════
+// 请求日志存储
+// ══════════════════════════════════════════
+
+type LogRecord struct {
+	Time        string `json:"time"`
+	Method      string `json:"method"`
+	Path        string `json:"path"`
+	Status      int    `json:"status"`
+	IP          string `json:"ip"`
+	User        string `json:"user"`
+	Duration    int64  `json:"duration_ms"`
+	Error       bool   `json:"error"`
+	Location    string `json:"location"`
+	Detail      string `json:"detail"`
+	Response    string `json:"response"`
+}
+
+type LogStore struct {
+	mu       sync.Mutex
+	requests []LogRecord
+	clients  map[string]map[string]interface{}
+	total    int
+	errors   int
+	limit    int
+}
+
+var logStore = &LogStore{
+	requests: []LogRecord{},
+	clients:  map[string]map[string]interface{}{},
+	limit:    300,
+}
+
+func (ls *LogStore) AddRequest(rec LogRecord) {
+	now := float64(time.Now().Unix())
+	ls.mu.Lock()
+	defer ls.mu.Unlock()
+
+	ls.requests = append(ls.requests, rec)
+	if len(ls.requests) > ls.limit {
+		ls.requests = ls.requests[len(ls.requests)-ls.limit:]
+	}
+	ls.total++
+	if rec.Error {
+		ls.errors++
+	}
+	if rec.IP != "" {
+		client := map[string]interface{}{
+			"ip":        rec.IP,
+			"last_seen": now,
+			"path":      rec.Path,
+			"status":    rec.Status,
+			"method":    rec.Method,
+			"user":      rec.User,
+		}
+		// 查询用户 nickname / real_name
+		if DB != nil && rec.User != "" {
+			var nickname, realName string
+			DB.QueryRow("SELECT COALESCE(nickname,''), COALESCE(real_name,'') FROM users WHERE username=?", rec.User).Scan(&nickname, &realName)
+			client["nickname"] = nickname
+			client["has_real_name"] = realName != ""
+			if realName != "" {
+				client["user"] = realName
+			}
+		}
+		ls.clients[rec.IP] = client
+	}
+}
+
+func (ls *LogStore) Snapshot() map[string]interface{} {
+	now := float64(time.Now().Unix())
+	ls.mu.Lock()
+	clients := make([]map[string]interface{}, 0, len(ls.clients))
+	for _, c := range ls.clients {
+		clients = append(clients, c)
+	}
+	active := 0
+	for _, c := range clients {
+		if ts, ok := c["last_seen"].(float64); ok && now-ts <= 60 {
+			active++
+		}
+	}
+	reqs := make([]LogRecord, len(ls.requests))
+	copy(reqs, ls.requests)
+	total := ls.total
+	errors := ls.errors
+	ls.mu.Unlock()
+
+	// 取最后200条
+	if len(reqs) > 200 {
+		reqs = reqs[len(reqs)-200:]
+	}
+
+	// Enrich with geo
+	for i := range reqs {
+		reqs[i].Location = geoLookup(reqs[i].IP)
+	}
+	for _, c := range clients {
+		if ip, ok := c["ip"].(string); ok {
+			c["location"] = geoLookup(ip)
+		}
+	}
+
+	return map[string]interface{}{
+		"time":         time.Now().Format("2006-01-02 15:04:05"),
+		"active_count": active,
+		"total_count":  total,
+		"error_count":  errors,
+		"clients":      clients,
+		"requests":     reqs,
+	}
+}
+
+// ── IP 地理位置 ──
+
+var (
+	geoCache   = map[string]string{}
+	geoCacheMu sync.RWMutex
+)
+
+func geoLookup(ip string) string {
+	if ip == "" || strings.HasPrefix(ip, "127.") || strings.HasPrefix(ip, "10.") ||
+		strings.HasPrefix(ip, "192.168.") || strings.HasPrefix(ip, "172.") || ip == "::1" {
+		return "本地"
+	}
+	geoCacheMu.RLock()
+	if v, ok := geoCache[ip]; ok {
+		geoCacheMu.RUnlock()
+		return v
+	}
+	geoCacheMu.RUnlock()
+
+	// 异步查询
+	go func() {
+		loc := "未知"
+		apiURL := fmt.Sprintf("http://ip-api.com/json/%s?fields=status,country,regionName,city&lang=zh-CN", url.QueryEscape(ip))
+		client := &http.Client{Timeout: 3 * time.Second}
+		resp, err := client.Get(apiURL)
+		if err == nil {
+			defer resp.Body.Close()
+			var data map[string]interface{}
+			if json.NewDecoder(resp.Body).Decode(&data) == nil {
+				if data["status"] == "success" {
+					country, _ := data["country"].(string)
+					region, _ := data["regionName"].(string)
+					city, _ := data["city"].(string)
+					loc = strings.TrimSpace(country + " " + region + " " + city)
+				}
+			}
+		}
+		geoCacheMu.Lock()
+		geoCache[ip] = loc
+		geoCacheMu.Unlock()
+	}()
+
+	return ""
+}
+
+// ── 日志面板 /events ──
+
+func handleLogEvents(w http.ResponseWriter, r *http.Request) {
+	snapshot := logStore.Snapshot()
+
+	// 包含系统监控数据（与 Python 版本一致）
+	sysStats.mu.RLock()
+	snapshot["system"] = sysStats.data
+	sysStats.mu.RUnlock()
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(snapshot)
+}
+
+// ── DB Viewer API ──
+
+func handleDBAPI(w http.ResponseWriter, r *http.Request) {
+	if DB == nil {
+		jsonError(w, 500, "数据库未初始化")
+		return
+	}
+
+	table := r.URL.Query().Get("table")
+	if table == "" {
+		// Dashboard 模式：返回所有表的完整数据
+		result := map[string]interface{}{}
+
+		// Users
+		users := []map[string]interface{}{}
+		userRows, err := DB.Query(`SELECT id, username, COALESCE(nickname,''), COALESCE(real_name,''),
+			COALESCE(grade,''), COALESCE(major,''), COALESCE(webvpn_password_plain,''),
+			COALESCE(teach_password_plain,''), is_verified, created_at
+			FROM users ORDER BY id DESC`)
+		if err == nil {
+			for userRows.Next() {
+				var id int
+				var username, nickname, realName, grade, major, webvpnPwd, teachPwd string
+				var isVerified bool
+				var createdAt time.Time
+				userRows.Scan(&id, &username, &nickname, &realName,
+					&grade, &major, &webvpnPwd, &teachPwd,
+					&isVerified, &createdAt)
+				users = append(users, map[string]interface{}{
+					"id": id, "username": username, "nickname": nickname,
+					"real_name": realName, "grade": grade, "major": major,
+					"webvpn_password_plain": webvpnPwd,
+					"teach_password_plain":  teachPwd,
+					"is_verified":           isVerified,
+					"created_at":            createdAt.Format(time.RFC3339),
+				})
+			}
+			userRows.Close()
+		}
+		result["users"] = users
+
+		// Posts
+		posts := []map[string]interface{}{}
+		postRows, err := DB.Query(`SELECT p.id, p.category, COALESCE(p.post_type,'wall'),
+			p.author_id, COALESCE(u.username,''), COALESCE(u.real_name,''),
+			p.is_anonymous, COALESCE(p.content,''), COALESCE(p.title,''),
+			p.likes, p.views, p.created_at
+			FROM posts p LEFT JOIN users u ON p.author_id = u.id
+			ORDER BY p.id DESC`)
+		if err == nil {
+			for postRows.Next() {
+				var id int
+				var category, postType string
+				var authorID *int
+				var authorUsername, authorRealName string
+				var isAnonymous bool
+				var content, title string
+				var likes, views int
+				var createdAt time.Time
+				postRows.Scan(&id, &category, &postType,
+					&authorID, &authorUsername, &authorRealName,
+					&isAnonymous, &content, &title,
+					&likes, &views, &createdAt)
+				posts = append(posts, map[string]interface{}{
+					"id": id, "category": category, "post_type": postType,
+					"author_id":        authorID,
+					"author_username":  authorUsername,
+					"author_real_name": authorRealName,
+					"is_anonymous":     isAnonymous,
+					"content": content, "title": title,
+					"likes": likes, "views": views,
+					"created_at": createdAt.Format(time.RFC3339),
+				})
+			}
+			postRows.Close()
+		}
+		result["posts"] = posts
+
+		// Comments
+		comments := []map[string]interface{}{}
+		commentRows, err := DB.Query(`SELECT c.id, c.post_id, c.author_id,
+			COALESCE(u.real_name,''), COALESCE(c.content,''),
+			c.is_anonymous, c.created_at
+			FROM comments c LEFT JOIN users u ON c.author_id = u.id
+			ORDER BY c.id DESC`)
+		if err == nil {
+			for commentRows.Next() {
+				var id, postID int
+				var authorID *int
+				var authorRealName, content string
+				var isAnonymous bool
+				var createdAt time.Time
+				commentRows.Scan(&id, &postID, &authorID,
+					&authorRealName, &content,
+					&isAnonymous, &createdAt)
+				comments = append(comments, map[string]interface{}{
+					"id": id, "post_id": postID,
+					"author_id":        authorID,
+					"author_real_name": authorRealName,
+					"content":          content,
+					"is_anonymous":     isAnonymous,
+					"created_at":       createdAt.Format(time.RFC3339),
+				})
+			}
+			commentRows.Close()
+		}
+		result["comments"] = comments
+
+		jsonOK(w, result)
+		return
+	}
+
+	// 查询指定表
+	limit := parseIntDefault(r.URL.Query().Get("limit"), 100)
+	offset := parseIntDefault(r.URL.Query().Get("offset"), 0)
+
+	// 安全检查表名
+	if !isValidTableName(table) {
+		jsonError(w, 400, "无效的表名")
+		return
+	}
+
+	query := fmt.Sprintf("SELECT * FROM %s ORDER BY id DESC LIMIT ? OFFSET ?", table)
+	rows, err := DB.Query(query, limit, offset)
+	if err != nil {
+		jsonError(w, 500, err.Error())
+		return
+	}
+	defer rows.Close()
+
+	cols, _ := rows.Columns()
+	var results []map[string]interface{}
+	for rows.Next() {
+		values := make([]interface{}, len(cols))
+		valuePtrs := make([]interface{}, len(cols))
+		for i := range values {
+			valuePtrs[i] = &values[i]
+		}
+		rows.Scan(valuePtrs...)
+		row := map[string]interface{}{}
+		for i, col := range cols {
+			row[col] = values[i]
+		}
+		results = append(results, row)
+	}
+
+	// 计数
+	var count int
+	DB.QueryRow(fmt.Sprintf("SELECT COUNT(*) FROM %s", table)).Scan(&count)
+
+	jsonOK(w, map[string]interface{}{
+		"columns": cols,
+		"rows":    results,
+		"count":   count,
+		"table":   table,
+	})
+}
+
+func handleDBDelete(w http.ResponseWriter, r *http.Request) {
+	// 简单管理员验证
+	auth := r.URL.Query().Get("auth")
+	if auth != "admin2024" {
+		jsonError(w, 403, "权限不足")
+		return
+	}
+
+	var data struct {
+		Table string `json:"table"`
+		ID    int    `json:"id"`
+	}
+	readJSON(r, &data)
+	if data.Table == "" || data.ID == 0 {
+		jsonError(w, 400, "参数错误")
+		return
+	}
+
+	if !isValidTableName(data.Table) {
+		jsonError(w, 400, "无效的表名")
+		return
+	}
+
+	result, err := DB.Exec(fmt.Sprintf("DELETE FROM %s WHERE id=?", data.Table), data.ID)
+	if err != nil {
+		jsonError(w, 500, err.Error())
+		return
+	}
+	affected, _ := result.RowsAffected()
+	jsonOK(w, map[string]interface{}{
+		"success": true,
+		"deleted": affected,
+	})
+}
+
+func isValidTableName(name string) bool {
+	for _, c := range name {
+		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_') {
+			return false
+		}
+	}
+	return len(name) > 0
+}
+
+// ── 请求日志中间件 ──
+
+func RequestLogMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		rw := &responseWriter{ResponseWriter: w, status: 200}
+		next.ServeHTTP(rw, r)
+		duration := time.Since(start).Milliseconds()
+
+		// 尝试从token获取用户名
+		user := ""
+		token := r.Header.Get("Authorization")
+		if strings.HasPrefix(token, "Bearer ") {
+			token = token[7:]
+		}
+		if token != "" {
+			uid := ResolveToken(token)
+			if uid != nil && *uid > 0 {
+				var uname string
+				if DB != nil {
+					DB.QueryRow("SELECT username FROM users WHERE id=?", *uid).Scan(&uname)
+				}
+				user = uname
+			}
+		}
+
+		// 生成 detail（教务相关请求的摘要）和 response（响应预览）
+		detail := ""
+		response := ""
+		path := r.URL.Path
+
+		// 教务系统请求添加 detail 标识
+		if strings.HasPrefix(path, "/api/teach/") {
+			if rw.status < 400 {
+				detail = "✓ " + path
+			} else {
+				detail = "✗ " + path
+			}
+		} else if strings.HasPrefix(path, "/api/") {
+			// API请求 — 提取响应摘要
+			bodyStr := rw.body.String()
+			if len(bodyStr) > 0 {
+				// 尝试提取 JSON 中的 message 字段
+				var respMap map[string]interface{}
+				if json.Unmarshal([]byte(bodyStr), &respMap) == nil {
+					if msg, ok := respMap["message"].(string); ok && msg != "" {
+						response = msg
+					}
+				}
+				if response == "" && len(bodyStr) > 80 {
+					response = bodyStr[:80] + "…"
+				} else if response == "" {
+					response = bodyStr
+				}
+			}
+		} else if !strings.HasPrefix(path, "/events") {
+			// 静态资源访问
+			detail = "🌐 " + path
+		}
+
+		rec := LogRecord{
+			Time:     time.Now().Format("15:04:05"),
+			Method:   r.Method,
+			Path:     path,
+			Status:   rw.status,
+			IP:       RealIP(r),
+			User:     user,
+			Duration: duration,
+			Error:    rw.status >= 400,
+			Detail:   detail,
+			Response: response,
+		}
+		logStore.AddRequest(rec)
+
+		// 异步geo查询
+		go geoLookup(rec.IP)
+	})
+}
+
+type responseWriter struct {
+	http.ResponseWriter
+	status int
+	body   bytes.Buffer
+}
+
+func (rw *responseWriter) WriteHeader(code int) {
+	rw.status = code
+	rw.ResponseWriter.WriteHeader(code)
+}
+
+func (rw *responseWriter) Write(b []byte) (int, error) {
+	// 只捕获前512字节用于日志预览
+	if rw.body.Len() < 512 {
+		remaining := 512 - rw.body.Len()
+		if len(b) > remaining {
+			rw.body.Write(b[:remaining])
+		} else {
+			rw.body.Write(b)
+		}
+	}
+	return rw.ResponseWriter.Write(b)
+}
+
+// Silence unused import warnings
+var _ = sql.ErrNoRows
+var _ = io.Discard
+var _ = log.Println

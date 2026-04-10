@@ -1,0 +1,94 @@
+syntax = "proto3";
+
+package ocrservice;
+
+option go_package = "personal-website/ocrpb";
+
+// ═══════════════════════════════════════════════
+// OCR gRPC 服务定义
+// Go 主服务 ↔ Python ddddocr 引擎
+// ═══════════════════════════════════════════════
+
+service OCRService {
+  // OCR 文字识别
+  rpc Recognize(RecognizeRequest)       returns (RecognizeResponse);
+  // 目标检测（返回 bounding boxes）
+  rpc Detect(DetectRequest)             returns (DetectResponse);
+  // 滑块匹配
+  rpc SlideMatch(SlideRequest)          returns (SlideResponse);
+  // 滑块比较
+  rpc SlideComparison(SlideRequest)     returns (SlideResponse);
+  // 服务状态
+  rpc GetStatus(Empty)                  returns (StatusResponse);
+  // 健康检查
+  rpc HealthCheck(Empty)                returns (HealthResponse);
+}
+
+message Empty {}
+
+// ── 请求 ──
+
+message RecognizeRequest {
+  bytes  image_data    = 1;  // 原始图片二进制（无需 base64）
+  bool   png_fix       = 2;
+  bool   probability   = 3;
+  int32  charset_range = 4;  // 0=不限制, 其他值见 ddddocr 文档
+}
+
+message DetectRequest {
+  bytes image_data = 1;
+}
+
+message SlideRequest {
+  bytes target_image     = 1;
+  bytes background_image = 2;
+  bool  simple_target    = 3;
+}
+
+// ── 响应 ──
+
+message RecognizeResponse {
+  bool   success = 1;
+  string text    = 2;
+  string message = 3;
+  repeated CharProbability probabilities = 4;
+}
+
+message CharProbability {
+  string character  = 1;
+  float  confidence = 2;
+}
+
+message DetectResponse {
+  bool   success = 1;
+  string message = 2;
+  repeated BoundingBox boxes = 3;
+}
+
+message BoundingBox {
+  int32 x1 = 1;
+  int32 y1 = 2;
+  int32 x2 = 3;
+  int32 y2 = 4;
+}
+
+message SlideResponse {
+  bool   success = 1;
+  string message = 2;
+  int32  target_x = 3;
+  int32  target_y = 4;
+}
+
+message StatusResponse {
+  string service_status     = 1;
+  repeated string loaded_models    = 2;
+  repeated string enabled_features = 3;
+  string version            = 4;
+  double uptime             = 5;
+}
+
+message HealthResponse {
+  bool   healthy   = 1;
+  string message   = 2;
+  double timestamp = 3;
+}

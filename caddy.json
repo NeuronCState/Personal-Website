@@ -1,0 +1,39 @@
+{
+  "admin": {
+    "disabled": true
+  },
+  "apps": {
+    "http": {
+      "http_port": 8000,
+      "https_port": 0,
+      "servers": {
+        "public_server": {
+          "listen": [":8000"],
+          "routes": [
+            {
+              "match": [
+                {
+                  "host": ["ncssynusite.top", "www.ncssynusite.top"]
+                }
+              ],
+              "handle": [
+                {
+                  "handler": "reverse_proxy",
+                  "upstreams": [{"dial": "127.0.0.1:8090"}]
+                }
+              ]
+            },
+            {
+              "handle": [
+                {
+                  "handler": "reverse_proxy",
+                  "upstreams": [{"dial": "127.0.0.1:8090"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+}

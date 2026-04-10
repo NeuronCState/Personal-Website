@@ -1,0 +1,8 @@
+# OCR 依赖（Go 后端通过 exec 调用 Python ddddocr 识别验证码）
+numpy
+onnxruntime
+Pillow
+
+# OCR HTTP API 服务（FastAPI + Uvicorn）
+fastapi
+uvicorn

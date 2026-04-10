@@ -1,0 +1,248 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"log"
+	"math"
+	"net/http"
+	"os"
+	"os/exec"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/shirou/gopsutil/v3/cpu"
+	"github.com/shirou/gopsutil/v3/disk"
+	"github.com/shirou/gopsutil/v3/host"
+	"github.com/shirou/gopsutil/v3/mem"
+	"github.com/shirou/gopsutil/v3/net"
+)
+
+// ══════════════════════════════════════════
+// 系统监控
+// ══════════════════════════════════════════
+
+type SystemStats struct {
+	mu   sync.RWMutex
+	data map[string]interface{}
+}
+
+var sysStats = &SystemStats{
+	data: map[string]interface{}{},
+}
+
+// collectStats 后台采集系统数据
+func collectStats() {
+	ticker := time.NewTicker(2 * time.Second)
+	defer ticker.Stop()
+
+	var prevNetIO []net.IOCountersStat
+	prevTime := time.Now()
+
+	// 静态系统信息（只采集一次）
+	physCores, _ := cpu.Counts(false)
+	logCores, _ := cpu.Counts(true)
+
+	cpuInfos, _ := cpu.Info()
+	chipName := "Unknown"
+	if len(cpuInfos) > 0 {
+		chipName = cpuInfos[0].ModelName
+	}
+
+	osInfo := runtime.GOOS
+	hostInfo, _ := host.Info()
+	hostName := "Unknown"
+	if hostInfo != nil {
+		osInfo = hostInfo.Platform + " " + hostInfo.PlatformVersion
+		hostName = hostInfo.Hostname
+	}
+	// 如果 host.Info 没拿到 hostname，用 os.Hostname
+	if hostName == "" || hostName == "Unknown" {
+		if h, err := os.Hostname(); err == nil && h != "" {
+			hostName = h
+		}
+	}
+
+	// 采集闭包 — 首次立即执行一次，消除 2s 延迟
+	collectOnce := func() {
+		stats := map[string]interface{}{}
+
+		// 系统信息
+		stats["sys_os"] = osInfo
+		stats["sys_chip"] = chipName
+		stats["sys_model"] = hostName
+		stats["sys_memory"] = ""
+		stats["cpu_count_physical"] = physCores
+		stats["cpu_count_logical"] = logCores
+
+		// 运行时间
+		uptime, err := host.Uptime()
+		if err == nil {
+			stats["uptime_text"] = fmtUptime(uptime)
+		}
+
+		// CPU
+		cpuPcts, err := cpu.Percent(0, false)
+		if err == nil && len(cpuPcts) > 0 {
+			stats["cpu_pct"] = math.Round(cpuPcts[0]*10) / 10
+		}
+
+		// Memory
+		vm, err := mem.VirtualMemory()
+		if err == nil {
+			stats["mem_pct"] = math.Round(vm.UsedPercent*10) / 10
+			stats["mem_used_fmt"] = fmtBytes(vm.Used)
+			stats["mem_total_fmt"] = fmtBytes(vm.Total)
+			stats["sys_memory"] = fmtBytes(vm.Total)
+		}
+
+		// Disk
+		du, err := disk.Usage("/")
+		if err != nil {
+			du, err = disk.Usage("C:\\")
+		}
+		if err == nil {
+			stats["disk_pct"] = math.Round(du.UsedPercent*10) / 10
+			stats["disk_used_fmt"] = fmtBytes(du.Used)
+			stats["disk_total_fmt"] = fmtBytes(du.Total)
+		}
+
+		// Network
+		netIO, err := net.IOCounters(false)
+		if err == nil && len(netIO) > 0 {
+			now := time.Now()
+			if prevNetIO != nil && len(prevNetIO) > 0 {
+				dt := now.Sub(prevTime).Seconds()
+				if dt > 0 {
+					sentRate := float64(netIO[0].BytesSent-prevNetIO[0].BytesSent) / dt
+					recvRate := float64(netIO[0].BytesRecv-prevNetIO[0].BytesRecv) / dt
+					stats["net_up_speed"] = math.Round(sentRate)
+					stats["net_down_speed"] = math.Round(recvRate)
+					stats["net_up_speed_fmt"] = fmtSpeed(sentRate)
+					stats["net_down_speed_fmt"] = fmtSpeed(recvRate)
+				}
+			}
+			stats["net_sent_total_fmt"] = fmtBytes(netIO[0].BytesSent)
+			stats["net_recv_total_fmt"] = fmtBytes(netIO[0].BytesRecv)
+			prevNetIO = netIO
+			prevTime = now
+		}
+
+		// GPU (尝试 nvidia-smi)
+		gpuInfo := getGPUInfo()
+		if gpuInfo != nil {
+			stats["gpu_pct"] = gpuInfo["utilization"]
+			stats["gpu_name"] = gpuInfo["name"]
+			memUsedMB, _ := gpuInfo["memory_used"].(float64)
+			memTotalMB, _ := gpuInfo["memory_total"].(float64)
+			stats["gpu_mem_used_fmt"] = fmt.Sprintf("%.0f MB", memUsedMB)
+			stats["gpu_mem_total_fmt"] = fmt.Sprintf("%.0f MB", memTotalMB)
+			if temp, ok := gpuInfo["temperature"].(float64); ok {
+				stats["cpu_temp"] = temp // GPU temp shown as reference
+			}
+		} else {
+			stats["gpu_name"] = ""
+		}
+
+		// 时间
+		stats["timestamp"] = time.Now().Format(time.RFC3339)
+
+		sysStats.mu.Lock()
+		sysStats.data = stats
+		sysStats.mu.Unlock()
+	}
+
+	// 首次立即采集，之后每 2s 一次
+	collectOnce()
+	for range ticker.C {
+		collectOnce()
+	}
+}
+
+func getGPUInfo() map[string]interface{} {
+	cmd := exec.Command("nvidia-smi",
+		"--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu",
+		"--format=csv,noheader,nounits")
+	out, err := cmd.Output()
+	if err != nil {
+		return nil
+	}
+	line := strings.TrimSpace(string(out))
+	if line == "" {
+		return nil
+	}
+	parts := strings.Split(line, ", ")
+	if len(parts) < 5 {
+		return nil
+	}
+	util, _ := strconv.ParseFloat(strings.TrimSpace(parts[1]), 64)
+	memUsed, _ := strconv.ParseFloat(strings.TrimSpace(parts[2]), 64)
+	memTotal, _ := strconv.ParseFloat(strings.TrimSpace(parts[3]), 64)
+	temp, _ := strconv.ParseFloat(strings.TrimSpace(parts[4]), 64)
+	return map[string]interface{}{
+		"name":         strings.TrimSpace(parts[0]),
+		"utilization":  util,
+		"memory_used":  memUsed,
+		"memory_total": memTotal,
+		"temperature":  temp,
+	}
+}
+
+// ── 格式化工具 ──
+
+func fmtBytes(b uint64) string {
+	const (
+		KB = 1024
+		MB = KB * 1024
+		GB = MB * 1024
+		TB = GB * 1024
+	)
+	switch {
+	case b >= TB:
+		return fmt.Sprintf("%.1f TB", float64(b)/float64(TB))
+	case b >= GB:
+		return fmt.Sprintf("%.1f GB", float64(b)/float64(GB))
+	case b >= MB:
+		return fmt.Sprintf("%.1f MB", float64(b)/float64(MB))
+	case b >= KB:
+		return fmt.Sprintf("%.1f KB", float64(b)/float64(KB))
+	default:
+		return fmt.Sprintf("%d B", b)
+	}
+}
+
+func fmtSpeed(bps float64) string {
+	if bps < 0 {
+		bps = 0
+	}
+	return fmtBytes(uint64(bps)) + "/s"
+}
+
+func fmtUptime(sec uint64) string {
+	days := sec / 86400
+	hours := (sec % 86400) / 3600
+	minutes := (sec % 3600) / 60
+	if days > 0 {
+		return fmt.Sprintf("%d天%d小时%d分钟", days, hours, minutes)
+	}
+	if hours > 0 {
+		return fmt.Sprintf("%d小时%d分钟", hours, minutes)
+	}
+	return fmt.Sprintf("%d分钟", minutes)
+}
+
+// handleSystemStats 返回系统状态
+func handleSystemStats(w http.ResponseWriter, r *http.Request) {
+	sysStats.mu.RLock()
+	data := sysStats.data
+	sysStats.mu.RUnlock()
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(data)
+}
+
+var _ = log.Println
+var _ = strconv.Itoa
