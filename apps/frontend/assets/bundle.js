@@ -259,7 +259,7 @@ function _closeNotifPanel() {
         const p = overlay.querySelector('.notif-panel');
         gsap.killTweensOf(overlay);
         if (p) gsap.killTweensOf(p);
-        gsap.to(p, { opacity: 0, y: -12, scale: 0.95, duration: 0.2, ease: 'power2.in', force3D: true });
+        if (p) gsap.to(p, { opacity: 0, y: -12, scale: 0.95, duration: 0.2, ease: 'power2.in', force3D: true });
         gsap.to(overlay, { opacity: 0, duration: 0.2, force3D: true, onComplete: () => overlay.remove() });
     } else { overlay.remove(); }
 }
@@ -297,7 +297,7 @@ function openNotificationPanel() {
                 const p = overlay.querySelector('.notif-panel');
                 gsap.killTweensOf(overlay);
                 if (p) gsap.killTweensOf(p);
-                gsap.to(p, { opacity: 0, y: -12, scale: 0.95, duration: 0.2, ease: 'power2.in', force3D: true });
+                if (p) gsap.to(p, { opacity: 0, y: -12, scale: 0.95, duration: 0.2, ease: 'power2.in', force3D: true });
                 gsap.to(overlay, { opacity: 0, duration: 0.2, force3D: true, onComplete: () => overlay.remove() });
             } else { overlay.remove(); }
         }
@@ -305,12 +305,14 @@ function openNotificationPanel() {
 
     if (typeof gsap !== 'undefined') {
         const panel = overlay.querySelector('.notif-panel');
-        gsap.set(panel, { force3D: true });
-        gsap.fromTo(overlay, { opacity: 0 }, { opacity: 1, duration: 0.25, ease: 'power2.out', force3D: true });
-        gsap.fromTo(panel,
-            { opacity: 0, y: -20, scale: 0.92 },
-            { opacity: 1, y: 0, scale: 1, duration: 0.4, ease: 'back.out(1.4)', delay: 0.05, force3D: true }
-        );
+        if (panel) {
+            gsap.set(panel, { force3D: true });
+            gsap.fromTo(overlay, { opacity: 0 }, { opacity: 1, duration: 0.25, ease: 'power2.out', force3D: true });
+            gsap.fromTo(panel,
+                { opacity: 0, y: -20, scale: 0.92 },
+                { opacity: 1, y: 0, scale: 1, duration: 0.4, ease: 'back.out(1.4)', delay: 0.05, force3D: true }
+            );
+        }
     }
 
     _loadNotifications();
@@ -489,10 +491,13 @@ function openProfilePanel() {
 
     if (typeof gsap !== 'undefined') {
         gsap.fromTo(overlay, { opacity: 0 }, { opacity: 1, duration: 0.25, force3D: true });
-        gsap.fromTo(overlay.querySelector('.profile-panel'),
-            { opacity: 0, scale: 0.92, y: 20 },
-            { opacity: 1, scale: 1, y: 0, duration: 0.4, ease: 'back.out(1.3)', force3D: true }
-        );
+        var profilePanel = overlay.querySelector('.profile-panel');
+        if (profilePanel) {
+            gsap.fromTo(profilePanel,
+                { opacity: 0, scale: 0.92, y: 20 },
+                { opacity: 1, scale: 1, y: 0, duration: 0.4, ease: 'back.out(1.3)', force3D: true }
+            );
+        }
     }
 
     // 加载资料
@@ -508,7 +513,7 @@ function closeProfilePanel() {
         const panel = overlay.querySelector('.profile-panel');
         gsap.killTweensOf(overlay);
         if (panel) gsap.killTweensOf(panel);
-        gsap.to(panel, { opacity: 0, scale: 0.92, y: 15, duration: 0.25, ease: 'power2.in', force3D: true });
+        if (panel) gsap.to(panel, { opacity: 0, scale: 0.92, y: 15, duration: 0.25, ease: 'power2.in', force3D: true });
         gsap.to(overlay, { opacity: 0, duration: 0.25, force3D: true, onComplete: () => overlay.remove() });
     } else {
         overlay.remove();
@@ -1550,7 +1555,8 @@ function jumpToWeek() {
     const field = document.getElementById('week-input-field');
     const closeOverlay = () => {
         if (typeof gsap !== 'undefined') {
-            gsap.to(overlay.querySelector('.wall-confirm-panel'), { opacity: 0, scale: 0.92, y: 10, duration: 0.2, ease: 'power2.in', force3D: true });
+            var wcp = overlay.querySelector('.wall-confirm-panel');
+            if (wcp) gsap.to(wcp, { opacity: 0, scale: 0.92, y: 10, duration: 0.2, ease: 'power2.in', force3D: true });
             gsap.to(overlay, { opacity: 0, duration: 0.2, force3D: true, onComplete: () => overlay.remove() });
         } else { overlay.remove(); }
     };
@@ -1571,10 +1577,13 @@ function jumpToWeek() {
 
     if (typeof gsap !== 'undefined') {
         gsap.fromTo(overlay, { opacity: 0 }, { opacity: 1, duration: 0.2, force3D: true });
-        gsap.fromTo(overlay.querySelector('.wall-confirm-panel'),
-            { opacity: 0, scale: 0.9, y: 16 },
-            { opacity: 1, scale: 1, y: 0, duration: 0.35, ease: 'back.out(1.4)', delay: 0.03, force3D: true }
-        );
+        var wcp2 = overlay.querySelector('.wall-confirm-panel');
+        if (wcp2) {
+            gsap.fromTo(wcp2,
+                { opacity: 0, scale: 0.9, y: 16 },
+                { opacity: 1, scale: 1, y: 0, duration: 0.35, ease: 'back.out(1.4)', delay: 0.03, force3D: true }
+            );
+        }
     }
     setTimeout(() => field.focus(), 100);
 }
@@ -1669,8 +1678,8 @@ function toggleSemesterDropdown(event) {
     // 切换当前下拉框
     select.classList.toggle('active');
     
-    if (!isOpen && typeof gsap !== 'undefined') {
-        gsap.fromTo(items, 
+    if (!isOpen && typeof gsap !== 'undefined' && items) {
+        gsap.fromTo(items,
             { opacity: 0, y: -8 },
             { opacity: 1, y: 0, duration: 0.2, ease: 'power2.out' }
         );
@@ -4187,16 +4196,19 @@ class CampusWall {
 
             if (typeof gsap !== 'undefined') {
                 gsap.fromTo(overlay, { opacity: 0 }, { opacity: 1, duration: 0.2, force3D: true });
-                gsap.fromTo(overlay.querySelector('.wall-confirm-panel'),
-                    { opacity: 0, scale: 0.9, y: 16 },
-                    { opacity: 1, scale: 1, y: 0, duration: 0.35, ease: 'back.out(1.4)', delay: 0.03, force3D: true }
-                );
+                var confirmPanel = overlay.querySelector('.wall-confirm-panel');
+                if (confirmPanel) {
+                    gsap.fromTo(confirmPanel,
+                        { opacity: 0, scale: 0.9, y: 16 },
+                        { opacity: 1, scale: 1, y: 0, duration: 0.35, ease: 'back.out(1.4)', delay: 0.03, force3D: true }
+                    );
+                }
             }
 
             const close = (result) => {
                 if (typeof gsap !== 'undefined') {
-                    gsap.to(overlay.querySelector('.wall-confirm-panel'),
-                        { opacity: 0, scale: 0.92, y: 10, duration: 0.2, ease: 'power2.in', force3D: true });
+                    var wcpClose = overlay.querySelector('.wall-confirm-panel');
+                    if (wcpClose) gsap.to(wcpClose, { opacity: 0, scale: 0.92, y: 10, duration: 0.2, ease: 'power2.in', force3D: true });
                     gsap.to(overlay, { opacity: 0, duration: 0.2, force3D: true, onComplete: () => { overlay.remove(); resolve(result); } });
                 } else {
                     overlay.remove();
@@ -5285,7 +5297,7 @@ async function openBlogArticle(postId) {
 
         // GSAP 弹入动画 — 延迟到下一帧，避免 appendChild 同帧触发 Layout + 动画
         const panel = overlay.querySelector('.blog-article-view');
-        if (typeof gsap !== 'undefined') {
+        if (typeof gsap !== 'undefined' && panel) {
             // 先隐藏，不触发 backdrop-filter 重绘
             overlay.style.backdropFilter = 'none';
             overlay.style.webkitBackdropFilter = 'none';
@@ -5330,7 +5342,7 @@ function _closeBlogArticle() {
                 if (window.resumeBlobBreathing) window.resumeBlobBreathing();
             }
         });
-        tl.to(panel, { opacity: 0, scale: 0.95, y: 16, duration: 0.2, ease: 'power2.in', force3D: true }, 0);
+        if (panel) tl.to(panel, { opacity: 0, scale: 0.95, y: 16, duration: 0.2, ease: 'power2.in', force3D: true }, 0);
         tl.to(overlay, { opacity: 0, duration: 0.22, ease: 'power2.in', force3D: true }, 0.02);
     } else {
         overlay.remove();
