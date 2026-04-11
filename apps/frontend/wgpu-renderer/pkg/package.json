@@ -1,0 +1,15 @@
+{
+  "name": "neuron-gpu",
+  "type": "module",
+  "version": "0.1.0",
+  "files": [
+    "neuron_gpu_bg.wasm",
+    "neuron_gpu.js",
+    "neuron_gpu.d.ts"
+  ],
+  "main": "neuron_gpu.js",
+  "types": "neuron_gpu.d.ts",
+  "sideEffects": [
+    "./snippets/*"
+  ]
+}
