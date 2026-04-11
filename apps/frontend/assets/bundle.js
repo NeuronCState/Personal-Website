@@ -1,37 +1,26 @@
 (function(){
-    // ── Emergency scroll fix: ensure body is never stuck with overflow:hidden ──
+    // ── Emergency scroll fix: clear overflow on BOTH html and body ──
+    document.documentElement.style.overflow = '';
     document.body.style.overflow = '';
     document.body.style.paddingRight = '';
+    // Remove stuck swiping-active class which forces overflow:hidden!important
+    document.body.classList.remove('swiping-active');
     // ── Scroll diagnostic: log who is blocking body scroll ──
     (function(){
-        var _lastOverflow = '';
         setInterval(function() {
             var cso = getComputedStyle(document.body).overflow;
             var csoh = getComputedStyle(document.documentElement).overflow;
             var csbb = document.body.style.overflow;
             if (cso === 'hidden' || csoh === 'hidden') {
-                console.log('[ScrollBlock] body overflow:', cso, '| html overflow:', csoh, '| body.style.overflow:', csbb, '| active overlay:', document.querySelector('.profile-panel-overlay:not([style*="display: none"]'), document.querySelector('.wall-expand-overlay:not([style*="display: none"]'), document.querySelector('.blog-article-overlay:not([style*="display: none"]'));
+                console.log('[ScrollBlock] body overflow:', cso, '| html overflow:', csoh, '| body.style.overflow:', csbb, '| swiping-active:', document.body.classList.contains('swiping-active'), '| active overlay:', document.querySelector('.profile-panel-overlay'), document.querySelector('.wall-expand-overlay'), document.querySelector('.blog-article-overlay'));
             }
         }, 2000);
-        // After 3s, dump scroll info to console and show alert
+        // After 3s, dump scroll info to console
         setTimeout(function() {
             var body = document.body;
             var html = document.documentElement;
-            var info = 'HTML overflow: ' + getComputedStyle(html).overflow + '\n' +
-                'BODY overflow: ' + getComputedStyle(body).overflow + '\n' +
-                'BODY style.overflow: ' + body.style.overflow + '\n' +
-                'BODY scrollHeight: ' + body.scrollHeight + '\n' +
-                'BODY clientHeight: ' + body.clientHeight + '\n' +
-                'WINDOW innerHeight: ' + window.innerHeight + '\n' +
-                'DOC scrollHeight: ' + html.scrollHeight + '\n' +
-                'DOC clientHeight: ' + html.clientHeight + '\n' +
-                'PAGES-CONTAINER overflow: ' + getComputedStyle(document.querySelector('.pages-container')).overflow + '\n' +
-                'ACTIVE PAGE overflow: ' + getComputedStyle(document.querySelector('.page.active')).overflow + '\n' +
-                'BODY position: ' + getComputedStyle(body).position + '\n' +
-                'HTML height: ' + getComputedStyle(html).height + '\n' +
-                'BODY height: ' + getComputedStyle(body).height;
-            console.log('[ScrollInfo] ' + info.replace(/\n/g, ' | '));
-            console.log('[ScrollInfo] Active page classList:', document.querySelector('.page.active') ? document.querySelector('.page.active').className : 'null');
+            console.log('[ScrollInfo] HTML:' + getComputedStyle(html).overflow + ' BODY:' + getComputedStyle(body).overflow + ' style:' + body.style.overflow + ' swiping:' + document.body.classList.contains('swiping-active') + ' PAGE:' + getComputedStyle(document.querySelector('.page.active')).overflow + ' CONTAINER:' + getComputedStyle(document.querySelector('.pages-container')).overflow);
+            console.log('[ScrollInfo] BODY.scrollHeight:' + body.scrollHeight + ' clientHeight:' + body.clientHeight + ' innerHeight:' + window.innerHeight + ' DOC.scrollHeight:' + html.scrollHeight);
         }, 3000);
     })();
     // ── Glass tile scroll state (var for hoisting across all scopes) ──
