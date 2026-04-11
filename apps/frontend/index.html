@@ -213,6 +213,17 @@
                 touch-action: pan-y !important;
             }
         }
+        /* Desktop: also scroll .page.active independently */
+        @media (min-width: 769px) {
+            .page.active {
+                height: 100% !important;
+                overflow-y: auto !important;
+            }
+            .pages-container {
+                height: 100%;
+                overflow: hidden;
+            }
+        }
     </style>
                         <!-- 预载关键资源: hero 背景(AVIF优先) + 核心 CSS -->
     <link rel="preload" href="/assets/hero-bg-light-C4gOS9_U-apple.avif" as="image" type="image/avif" fetchpriority="high">

@@ -1,4 +1,39 @@
 (function(){
+    // ── Emergency scroll fix: ensure body is never stuck with overflow:hidden ──
+    document.body.style.overflow = '';
+    document.body.style.paddingRight = '';
+    // ── Scroll diagnostic: log who is blocking body scroll ──
+    (function(){
+        var _lastOverflow = '';
+        setInterval(function() {
+            var cso = getComputedStyle(document.body).overflow;
+            var csoh = getComputedStyle(document.documentElement).overflow;
+            var csbb = document.body.style.overflow;
+            if (cso === 'hidden' || csoh === 'hidden') {
+                console.log('[ScrollBlock] body overflow:', cso, '| html overflow:', csoh, '| body.style.overflow:', csbb, '| active overlay:', document.querySelector('.profile-panel-overlay:not([style*="display: none"]'), document.querySelector('.wall-expand-overlay:not([style*="display: none"]'), document.querySelector('.blog-article-overlay:not([style*="display: none"]'));
+            }
+        }, 2000);
+        // After 3s, dump scroll info to console and show alert
+        setTimeout(function() {
+            var body = document.body;
+            var html = document.documentElement;
+            var info = 'HTML overflow: ' + getComputedStyle(html).overflow + '\n' +
+                'BODY overflow: ' + getComputedStyle(body).overflow + '\n' +
+                'BODY style.overflow: ' + body.style.overflow + '\n' +
+                'BODY scrollHeight: ' + body.scrollHeight + '\n' +
+                'BODY clientHeight: ' + body.clientHeight + '\n' +
+                'WINDOW innerHeight: ' + window.innerHeight + '\n' +
+                'DOC scrollHeight: ' + html.scrollHeight + '\n' +
+                'DOC clientHeight: ' + html.clientHeight + '\n' +
+                'PAGES-CONTAINER overflow: ' + getComputedStyle(document.querySelector('.pages-container')).overflow + '\n' +
+                'ACTIVE PAGE overflow: ' + getComputedStyle(document.querySelector('.page.active')).overflow + '\n' +
+                'BODY position: ' + getComputedStyle(body).position + '\n' +
+                'HTML height: ' + getComputedStyle(html).height + '\n' +
+                'BODY height: ' + getComputedStyle(body).height;
+            console.log('[ScrollInfo] ' + info.replace(/\n/g, ' | '));
+            console.log('[ScrollInfo] Active page classList:', document.querySelector('.page.active') ? document.querySelector('.page.active').className : 'null');
+        }, 3000);
+    })();
     // ── Glass tile scroll state (var for hoisting across all scopes) ──
     var _scrolling = false;
 /**
@@ -734,6 +769,9 @@ function switchPage(pageName) {
 // ★ 页面切换后钩子 — 供 motion.js 的滑动/GSAP 切页调用
 // switchPage 内部已含相同逻辑，此处仅供非 switchPage 路径（如手势滑动）触发
 window._onPageSwitch = function (pageName) {
+    // ★ 安全保护：确保切换页面时 body 可滚动（防止 overlay 未正确关闭导致 overflow:hidden 残留）
+    document.body.style.overflow = '';
+    document.body.style.paddingRight = '';
     // 关闭移动端底部浮窗（参考 webarchive Wt=null 逻辑）
     if (typeof _closeAllSubMenus === 'function') _closeAllSubMenus();
 
