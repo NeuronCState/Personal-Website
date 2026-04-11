@@ -8855,11 +8855,17 @@ window.NeuronGPUBridge = (() => {
         try {
             ensureCanvas();
 
-            // Diagnostic: log canvas dimensions
+            // Diagnostic: log canvas dimensions and body class
             console.log('[NeuronGPU] Canvas dimensions:', canvas.width, 'x', canvas.height);
+            console.log('[NeuronGPU] Body dark-theme:', document.body.classList.contains('dark-theme'));
+
+            // Test WebGL on a fresh temporary canvas first
+            const testCanvas = document.createElement('canvas');
+            const testGL = testCanvas.getContext('webgl2') || testCanvas.getContext('webgl');
+            console.log('[NeuronGPU] Fresh canvas WebGL test:', testGL ? 'supported' : 'not supported');
 
             if (!NeuronWebGLRenderer.init(canvas)) {
-                console.warn('[NeuronGPU] WebGL context creation failed');
+                console.warn('[NeuronGPU] WebGL context creation failed on neuron-gpu-canvas');
                 return false;
             }
 
