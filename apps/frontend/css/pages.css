@@ -149,6 +149,13 @@ body {
                         滚动时使用过期帧造成「涂抹」。WebGL 不受影响是因为
                         Chrome 对 WebGL canvas 有专门的合成器层自动提升。 */
     isolation: isolate;
+    /* ★ Light mode: explicit background so canvas transparency issues show correct color */
+    background: #F5F0EB;
+}
+
+/* Dark mode: transparent so ::after overlay works */
+body.dark-theme .bg-canvas {
+    background: transparent;
 }
 
 /* ★ 深色模式云母遮罩层 - 位于canvas上方，柔化光球 */

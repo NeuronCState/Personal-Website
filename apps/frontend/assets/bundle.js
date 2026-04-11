@@ -8790,8 +8790,10 @@ window.NeuronGPUBridge = (() => {
         // Cap render DPR at 1.0 — soft blobs look identical at lower resolution
         // but GPU commit cost drops 2-4x (the CSS size stays 100% so it upscales)
         const dpr = Math.min(window.devicePixelRatio || 1, 1.0);
-        canvas.width  = Math.round(window.innerWidth  * dpr);
-        canvas.height = Math.round(window.innerHeight * dpr);
+        const w = Math.max(window.innerWidth, 1);
+        const h = Math.max(window.innerHeight, 1);
+        canvas.width  = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
         canvas.style.cssText =
             'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;';
 
@@ -8885,14 +8887,18 @@ window.NeuronGPUBridge = (() => {
         _fallback = true;
         // Hide GPU canvas (nothing is rendering to it)
         if (canvas) canvas.style.display = 'none';
-        // Keep CSS blobs visible but FREEZE their animations to avoid jank
+        // ★ Fix: Show CSS blobs when GPU renderers are unavailable
+        document.querySelectorAll('.bg-blob').forEach(b => {
+            b.style.display = '';
+        });
+        // Freeze blob animations to avoid unnecessary CPU usage
         document.querySelectorAll('.blob-inner').forEach(b => {
             b.style.animation = 'none';
         });
         document.querySelectorAll('.bg-blob').forEach(b => {
             b.style.willChange = 'auto';
         });
-        console.log('[NeuronGPU] Static mode — no GPU animation, blobs frozen');
+        console.log('[NeuronGPU] Static mode — CSS blobs visible');
     }
 
     // ── Initialisation ─────────────────────────────────────────
