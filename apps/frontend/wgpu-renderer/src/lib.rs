@@ -123,13 +123,18 @@ impl NeuronGPU {
             .copied()
             .unwrap_or(caps.formats[0]);
 
-        let alpha_mode = if caps
-            .alpha_modes
-            .contains(&wgpu::CompositeAlphaMode::PreMultiplied)
-        {
+        // Prefer PreMultiplied alpha for transparent canvas compositing so the
+        // shader's transparent pixels (alpha=0) let the CSS background show through.
+        // Fall back to Opaque if PreMultiplied is unavailable.
+        // Use Auto to let the browser/platform choose the best alpha compositing.
+        // On browsers with transparency support this will effectively use
+        // PreMultiplied or Inherit, ensuring transparent shader pixels let
+        // the CSS background show through. Only falls back to Opaque if the
+        // platform doesn't support canvas transparency at all.
+        let alpha_mode = if caps.alpha_modes.contains(&wgpu::CompositeAlphaMode::PreMultiplied) {
             wgpu::CompositeAlphaMode::PreMultiplied
         } else {
-            caps.alpha_modes[0]
+            wgpu::CompositeAlphaMode::Auto
         };
 
         let config = wgpu::SurfaceConfiguration {
