@@ -8853,6 +8853,9 @@ window.NeuronGPUBridge = (() => {
         try {
             ensureCanvas();
 
+            // Diagnostic: log canvas dimensions
+            console.log('[NeuronGPU] Canvas dimensions:', canvas.width, 'x', canvas.height);
+
             if (!NeuronWebGLRenderer.init(canvas)) {
                 console.warn('[NeuronGPU] WebGL context creation failed');
                 return false;
@@ -9441,15 +9444,16 @@ window.NeuronWebGLRenderer = (() => {
         // Request Display P3 color space when available for wider gamut
         // preserveDrawingBuffer: true prevents the compositor from reading a cleared
         // buffer during GSAP layer recomposition (page switch animations)
-        const ctxOpts = { alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: true, colorSpace: 'display-p3' };
-        const ctxOptsFallback = { alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: true };
+        // Try with minimal options first to maximize compatibility
+        const ctxOpts = { alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: true };
+        const ctxOptsP3 = { alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: true, colorSpace: 'display-p3' };
 
-        // Try WebGL2 first (with P3, then sRGB), then WebGL1
+        // Try WebGL2 first (basic, then with P3), then WebGL1
         gl = canvas.getContext('webgl2', ctxOpts);
-        if (!gl) gl = canvas.getContext('webgl2', ctxOptsFallback);
+        if (!gl) gl = canvas.getContext('webgl2', ctxOptsP3);
         if (!gl) {
             gl = canvas.getContext('webgl', ctxOpts);
-            if (!gl) gl = canvas.getContext('webgl', ctxOptsFallback);
+            if (!gl) gl = canvas.getContext('webgl', ctxOptsP3);
         }
         if (!gl) {
             console.warn('[WebGL] No WebGL support');
