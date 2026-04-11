@@ -8584,6 +8584,9 @@ window.addEventListener('unhandledrejection', (event) => {
         // Perf level - using local state to track current level
         let _currentPerfLevel = 'normal';
         list.querySelectorAll('.perf-level-btn').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.level === _currentPerfLevel);
+        });
+        list.querySelectorAll('.perf-level-btn').forEach(btn => {
             btn.addEventListener('click', () => {
                 const level = btn.dataset.level;
                 if (level !== _currentPerfLevel) {
@@ -8607,9 +8610,7 @@ window.addEventListener('unhandledrejection', (event) => {
                 const label = badge ? badge.querySelector('.renderer-badge-label') : null;
                 if (label) label.textContent = '切换中...';
                 try {
-                try {
-                    const newBackend = await NeuronGPUBridge.switchBackend(checked ? 'webgpu' : 'webgl');
-                    badge.dataset.backend = newBackend;
+                    await NeuronGPUBridge.switchBackend(checked ? 'webgpu' : 'webgl');
                 } catch (err) {
                     console.warn('[modern] Backend switch failed:', err);
                     e.target.checked = !checked;
@@ -8935,6 +8936,8 @@ window.NeuronGPUBridge = (() => {
 
         if (document.body.classList.contains('dark-theme')) {
             darkMode = darkModeTarget = 1;
+            // ★ Fix: Mark dark mode as unconverged so first frame pushes to GPU
+            _darkConverged = false;
         }
 
         // Watch for dark-theme class changes — pages.js may add/remove it
@@ -9142,6 +9145,9 @@ window.NeuronGPUBridge = (() => {
                 if (needBlobPush) {
                     webglRenderer.setDarkMode(darkMode);
                     pushBlobsToRenderer();
+                } else {
+                    // ★ Fix: Still update dark mode even when blobs are converged
+                    webglRenderer.setDarkMode(darkMode);
                 }
                 webglRenderer.render();
             }
@@ -9210,7 +9216,6 @@ window.NeuronGPUBridge = (() => {
             }
             _backend = 'none';
         },
-
         /** Switch between WebGPU and WebGL backends */
         switchBackend(backend) {
             if (!_ready) return Promise.reject(new Error('Not initialized'));
@@ -9224,9 +9229,19 @@ window.NeuronGPUBridge = (() => {
                 });
             } else if (backend === 'webgl') {
                 if (_backend === 'webgl') return Promise.resolve('webgl');
-                if (_backend === 'webgpu' && gpu) gpu = null;
+                // Cancel current render loop to avoid race conditions
+                if (animFrame) { cancelAnimationFrame(animFrame); animFrame = null; }
+                if (gpu) { gpu = null; }
                 _backend = 'none';
-                return Promise.resolve(tryWebGL() ? 'webgl' : 'none');
+                _blobsConverged = false;
+                _darkConverged = false;
+                const success = tryWebGL();
+                if (!success) return Promise.resolve('none');
+                hideCSSBlobs();
+                pushBlobsToRenderer();
+                _ready = true;
+                animFrame = requestAnimationFrame(loop);
+                return Promise.resolve('webgl');
             }
             return Promise.reject(new Error('Unknown backend: ' + backend));
         },

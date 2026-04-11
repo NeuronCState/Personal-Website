@@ -188,10 +188,33 @@
                 border-top-color: rgba(216, 231, 255, 0.9);
             }
         }
+
+        /* Force mobile sub-menu visibility */
+        .mobile-sub-menu.open {
+            visibility: visible !important;
+            opacity: 1 !important;
+            pointer-events: auto !important;
+            transform: translate(-50%, 0) !important;
+        }
+
+        /* Force scrollable page on mobile — iOS Safari body scroll fix */
+        @media (max-width: 768px) {
+            .pages-container {
+                height: 100%;
+                overflow-y: auto !important;
+                -webkit-overflow-scrolling: touch;
+                touch-action: pan-y;
+            }
+            .page.active {
+                min-height: 100%;
+                height: 100% !important;
+                overflow-y: auto !important;
+                -webkit-overflow-scrolling: touch !important;
+                touch-action: pan-y !important;
+            }
+        }
     </style>
-    <link rel="dns-prefetch" href="https://cdnjs.cloudflare.com">
-        <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin="">
-            <!-- 预载关键资源: hero 背景(AVIF优先) + 核心 CSS -->
+                        <!-- 预载关键资源: hero 背景(AVIF优先) + 核心 CSS -->
     <link rel="preload" href="/assets/hero-bg-light-C4gOS9_U-apple.avif" as="image" type="image/avif" fetchpriority="high">
     <link rel="preload" href="/assets/hero-bg-dark-DEkiIiIv-apple.avif" as="image" type="image/avif" media="(prefers-color-scheme: dark)">
 
@@ -209,7 +232,7 @@
 
 
         
-  <script type="module" crossorigin="" src="/assets/main-CYrBZde_.js"></script>
+  <script type="module" crossorigin="" src="/assets/bundle.js"></script>
   <link rel="modulepreload" crossorigin="" href="/chunks/modulepreload-polyfill-B5Qt9EMX-apple.mjs">
   <link rel="stylesheet" crossorigin="" href="/assets/main-DT7GsgTc-apple.css">
 </head>
@@ -3024,7 +3047,7 @@
 
     <div id="schedule-dock" class="schedule-dock" aria-live="polite" hidden=""></div>
 
-    <script src="assets/gsap.min.js"></script>
+    <script src="/assets/gsap.min.js"></script>
     <!-- Service Worker 注册 -->
     <script>
         if ('serviceWorker' in navigator) {
@@ -3063,127 +3086,7 @@
 
 
 
-<div class="renderer-badge" role="button" aria-label="渲染引擎信息" data-backend="webgpu" style="translate: none; rotate: none; scale: none; transform: translate(0px, -2px);">
-            <span class="renderer-badge-dot"></span>
-            <span class="renderer-badge-label">WebGPU</span>
-        </div><div class="feature-panel">
-            <div class="feature-panel-header">
-                <span class="feature-panel-header-icon"><svg class="sf-icon"><use href="#ic-gear"></use></svg></span>
-                渲染引擎 &amp; 平台特性
-            </div>
-            <div class="feature-panel-list" id="feature-list">
-                <div class="feature-item feature-item-perf-level" data-toggle="perf-level" style="translate: none; rotate: none; scale: none; transform: translate(0px, 0px); opacity: 1;">
-                    <span class="feature-item-name">
-                        <span class="feature-item-icon supported"></span>
-                        性能效果
-                    </span>
-                    <div class="perf-level-selector">
-                        <button class="perf-level-btn active" data-level="normal" title="全部特效开启">正常</button><button class="perf-level-btn" data-level="low" title="温和降低特效负载">低效果</button><button class="perf-level-btn" data-level="off" title="关闭所有动画效果">关闭动画</button>
-                    </div>
-                </div>
-            <div class="feature-item" style="translate: none; rotate: none; scale: none; transform: translate(0px, 0px); opacity: 1;">
-                <span class="feature-item-name">
-                    <span class="feature-item-icon supported"></span>
-                    渲染后端
-                </span>
-                <span class="feature-item-status yes">WebGPU</span>
-            </div>
-                <div class="feature-item feature-item-toggle" data-toggle="webgpu" style="translate: none; rotate: none; scale: none; transform: translate(0px, 0px); opacity: 1;">
-                    <span class="feature-item-name">
-                        <span class="feature-item-icon supported"></span>
-                        WebGPU 渲染
-                    </span>
-                    <label class="feature-toggle" title="当前:WebGPU · 点击切换到 WebGL">
-                        <input type="checkbox" checked="">
-                        <span class="feature-toggle-slider"></span>
-                    </label>
-                </div>
-            <div class="feature-item" style="translate: none; rotate: none; scale: none; transform: translate(0px, 0px); opacity: 1;">
-                <span class="feature-item-name">
-                    <span class="feature-item-icon supported"></span>
-                    WebAssembly
-                </span>
-                <span class="feature-item-status yes">可用 · Neuron 渲染</span>
-            </div>
-            <div class="feature-item" style="translate: none; rotate: none; scale: none; transform: translate(0px, 0px); opacity: 1;">
-                <span class="feature-item-name">
-                    <span class="feature-item-icon supported"></span>
-                    Display P3 色域
-                </span>
-                <span class="feature-item-status yes">支持 · 已启用</span>
-            </div>
-            <div class="feature-item" style="translate: none; rotate: none; scale: none; transform: translate(0px, 0px); opacity: 1;">
-                <span class="feature-item-name">
-                    <span class="feature-item-icon unsupported"></span>
-                    HDR 显示
-                </span>
-                <span class="feature-item-status no">标准 SDR</span>
-            </div>
-            <div class="feature-item" style="translate: none; rotate: none; scale: none; transform: translate(0px, 0px); opacity: 1;">
-                <span class="feature-item-name">
-                    <span class="feature-item-icon unsupported"></span>
-                    触控输入
-                </span>
-                <span class="feature-item-status no">无触控</span>
-            </div>
-            <div class="feature-item" style="translate: none; rotate: none; scale: none; transform: translate(0px, 0px); opacity: 1;">
-                <span class="feature-item-name">
-                    <span class="feature-item-icon supported"></span>
-                    View Transitions
-                </span>
-                <span class="feature-item-status yes">已启用</span>
-            </div>
-            <div class="feature-item" style="translate: none; rotate: none; scale: none; transform: translate(0px, 0px); opacity: 1;">
-                <span class="feature-item-name">
-                    <span class="feature-item-icon supported"></span>
-                    滚动驱动动画
-                </span>
-                <span class="feature-item-status yes">原生 CSS</span>
-            </div>
-            <div class="feature-item" style="translate: none; rotate: none; scale: none; transform: translate(0px, 0px); opacity: 1;">
-                <span class="feature-item-name">
-                    <span class="feature-item-icon supported"></span>
-                    @property 动画
-                </span>
-                <span class="feature-item-status yes">已启用</span>
-            </div>
-            <div class="feature-item" style="translate: none; rotate: none; scale: none; transform: translate(0px, 0px); opacity: 1;">
-                <span class="feature-item-name">
-                    <span class="feature-item-icon supported"></span>
-                    Backdrop Filter
-                </span>
-                <span class="feature-item-status yes">毛玻璃 · 已启用</span>
-            </div>
-            <div class="feature-item" style="translate: none; rotate: none; scale: none; transform: translate(0px, 0px); opacity: 1;">
-                <span class="feature-item-name">
-                    <span class="feature-item-icon supported"></span>
-                    Container Queries
-                </span>
-                <span class="feature-item-status yes">已启用</span>
-            </div>
-            <div class="feature-item" style="translate: none; rotate: none; scale: none; transform: translate(0px, 0px); opacity: 1;">
-                <span class="feature-item-name">
-                    <span class="feature-item-icon supported"></span>
-                    Anchor Positioning
-                </span>
-                <span class="feature-item-status yes">原生 CSS</span>
-            </div>
-            <div class="feature-item" style="translate: none; rotate: none; scale: none; transform: translate(0px, 0px); opacity: 1;">
-                <span class="feature-item-name">
-                    <span class="feature-item-icon supported"></span>
-                    Service Worker
-                </span>
-                <span class="feature-item-status yes">已注册 · 离线缓存</span>
-            </div>
-            <div class="feature-item" style="translate: none; rotate: none; scale: none; transform: translate(0px, 0px); opacity: 1;">
-                <span class="feature-item-name">
-                    <span class="feature-item-icon supported"></span>
-                    SSE 实时推送
-                </span>
-                <span class="feature-item-status yes">EventSource 可用</span>
-            </div></div>
-            <div class="feature-panel-footer">当前浏览器能力检测</div>
-        </div><div class="page-indicator" style="display: none;">
+        <div class="page-indicator" style="display: none;">
             <div class="page-indicator-track">
                 
                     <div class="page-dot" data-page="wall">
