@@ -3,6 +3,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>Evany - 个人网站</title>
     <link rel="icon" href="data:,">
+    <style>/* Force scroll: override any CSS rule that sets overflow:hidden on html/body */
+html{overflow:visible!important;overflow-y:auto!important}
+body{overflow:visible!important;overflow-y:auto!important;overflow-x:hidden!important}
+</style>
     <script>
         // ─── Trusted Types: default policy ───
         // 全局拦截所有 innerHTML/insertAdjacentHTML 赋值，提供 DOM XSS 防御纵深
@@ -248,7 +252,7 @@
   <link rel="stylesheet" crossorigin="" href="/assets/main-DT7GsgTc-apple.css">
 </head>
 
-<body class="gpu-active">
+<body class="gpu-active" style="overflow: visible">
     
     <script>
         (function setupBootGateLifecycle() {
