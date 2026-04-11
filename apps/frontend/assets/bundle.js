@@ -3551,7 +3551,7 @@ class CampusWall {
         document.addEventListener('keydown', this._escHandler);
 
         // GSAP 展开动画 — GPU 加速，force3D
-        if (typeof gsap !== 'undefined') {
+        if (typeof gsap !== 'undefined' && panel) {
             gsap.set(panel, { opacity: 0, scale: 0.96, force3D: true });
             gsap.set(overlay, { opacity: 0 });
 
@@ -3632,9 +3632,9 @@ class CampusWall {
 
         if (typeof gsap !== 'undefined') {
             const panel = overlay.querySelector('.wall-expand-panel');
-            gsap.killTweensOf(panel);
+            if (panel) gsap.killTweensOf(panel);
             gsap.killTweensOf(overlay);
-            gsap.to(panel, { scale: 0.97, opacity: 0, duration: 0.18, ease: 'power2.in', force3D: true });
+            if (panel) gsap.to(panel, { scale: 0.97, opacity: 0, duration: 0.18, ease: 'power2.in', force3D: true });
             gsap.to(overlay, { opacity: 0, duration: 0.18, ease: 'power2.in', onComplete: () => overlay.remove() });
         } else {
             overlay.remove();
@@ -4040,7 +4040,7 @@ class CampusWall {
             const content = modal.querySelector('.modal-content');
             gsap.killTweensOf(modal);
             if (content) gsap.killTweensOf(content);
-            gsap.to(content, {
+            if (content) gsap.to(content, {
                 opacity: 0, scale: 0.93, y: 16, duration: 0.22, ease: 'power2.in', force3D: true
             });
             gsap.to(modal, {
