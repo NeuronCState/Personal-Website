@@ -8853,6 +8853,14 @@ window.NeuronGPUBridge = (() => {
         }
 
         try {
+            // If switching from WebGPU, we need to remove the old canvas first
+            // because WebGPU has exclusive control of the canvas surface
+            const oldCanvas = document.getElementById('neuron-gpu-canvas');
+            if (oldCanvas) {
+                // Try to get rid of WebGPU's hold on this canvas
+                oldCanvas.remove();
+            }
+            canvas = null; // Reset so ensureCanvas creates fresh one
             ensureCanvas();
 
             // Diagnostic: log canvas dimensions and body class
@@ -9236,6 +9244,10 @@ window.NeuronGPUBridge = (() => {
             if (!_ready) return Promise.reject(new Error('Not initialized'));
             if (backend === 'webgpu') {
                 if (_backend === 'webgpu') return Promise.resolve('webgpu');
+                // Remove existing canvas to avoid conflicts when switching renderers
+                const oldCanvas = document.getElementById('neuron-gpu-canvas');
+                if (oldCanvas) oldCanvas.remove();
+                canvas = null;
                 _backend = 'none';
                 gpu = null;
                 return tryWebGPU().then(success => {
