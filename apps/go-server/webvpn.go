@@ -201,13 +201,13 @@ func extractWebVPNError(html string) string {
 // ExtractStudentInfo 从教务系统提取学生信息
 func ExtractStudentInfo(session *WebVPNSession, studentID, teachPassword string) (realName, grade, major string) {
 	teachURLs := []string{
-		"https://210-30-208-200.webvpn.synu.edu.cn",
-		"https://210-30-208-218.webvpn.synu.edu.cn",
+		"https://jwxt.webvpn.synu.edu.cn/jwglxt",
+		"https://jwxt.webvpn.synu.edu.cn/jwglxt",
 	}
 
 	for _, teachURL := range teachURLs {
 		// 获取教务登录页
-		resp, err := session.Client.Get(teachURL + "/default2.aspx")
+		resp, err := session.Client.Get(teachURL + "/xtgl/login_slogin.html")
 		if err != nil || resp.StatusCode != 200 {
 			continue
 		}
@@ -228,7 +228,7 @@ func ExtractStudentInfo(session *WebVPNSession, studentID, teachPassword string)
 		// 教务登录（验证码重试）
 		for attempt := 0; attempt < 5; attempt++ {
 			if attempt > 0 {
-				resp, err = session.Client.Get(actualURL + "/default2.aspx")
+				resp, err = session.Client.Get(actualURL + "/xtgl/login_slogin.html")
 				if err != nil {
 					continue
 				}
@@ -288,7 +288,7 @@ func ExtractStudentInfo(session *WebVPNSession, studentID, teachPassword string)
 				return http.ErrUseLastResponse
 			}
 
-			loginReq, _ := http.NewRequest("POST", actualURL+"/default2.aspx", strings.NewReader(form.Encode()))
+			loginReq, _ := http.NewRequest("POST", actualURL+"/xtgl/login_slogin.html", strings.NewReader(form.Encode()))
 			loginReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 			loginResp, err := noRedir.Do(loginReq)
 			if err != nil {
@@ -306,7 +306,7 @@ func ExtractStudentInfo(session *WebVPNSession, studentID, teachPassword string)
 						mainURL = actualURL + "/" + strings.TrimLeft(mainURL, "/")
 					}
 					mainReq, _ := http.NewRequest("GET", mainURL, nil)
-					mainReq.Header.Set("Referer", actualURL+"/default2.aspx")
+					mainReq.Header.Set("Referer", actualURL+"/xtgl/login_slogin.html")
 					mainResp, err := session.Client.Do(mainReq)
 					if err == nil && mainResp.StatusCode == 200 {
 						mainBody, _ := io.ReadAll(mainResp.Body)
