@@ -6499,9 +6499,9 @@ window.addEventListener('unhandledrejection', (event) => {
         if (titles.length) {
             tl.to(titles, {
                 opacity: 1, y: 0,
-                duration: 0.75,
+                duration: 0.4,
                 ease: 'elastic.out(1, 0.78)',
-                stagger: 0.06
+                stagger: 0.05
             }, 0);
         }
 
@@ -6509,19 +6509,19 @@ window.addEventListener('unhandledrejection', (event) => {
         if (subtitles.length) {
             tl.to(subtitles, {
                 opacity: 1, y: 0,
-                duration: 0.55,
+                duration: 0.3,
                 ease: 'back.out(1.3)',
-                stagger: 0.04
-            }, 0.1);
+                stagger: 0.03
+            }, 0.08);
         }
 
         // Descriptions
         if (descriptions.length) {
             tl.to(descriptions, {
                 opacity: 1, y: 0,
-                duration: 0.5,
+                duration: 0.25,
                 ease: 'back.out(1.1)'
-            }, 0.18);
+            }, 0.12);
         }
 
         // Buttons — pop in with spring
@@ -6529,10 +6529,10 @@ window.addEventListener('unhandledrejection', (event) => {
             gsap.set(buttons, { opacity: 0, y: 20, scale: 0.92 });
             tl.to(buttons, {
                 opacity: 1, y: 0, scale: 1,
-                duration: 0.55,
+                duration: 0.3,
                 ease: 'elastic.out(1, 0.65)',
-                stagger: 0.05
-            }, 0.25);
+                stagger: 0.04
+            }, 0.15);
         }
 
         // Cards — staggered spring entrance
@@ -6540,10 +6540,10 @@ window.addEventListener('unhandledrejection', (event) => {
             gsap.set(cards, { opacity: 0, y: 40 });
             tl.to(cards, {
                 opacity: 1, y: 0,
-                duration: 0.6,
+                duration: 0.35,
                 ease: 'back.out(1.4)',
-                stagger: 0.07
-            }, 0.15);
+                stagger: 0.05
+            }, 0.1);
         }
 
         // Panels (teach page) + dynamically visible panels
@@ -6551,9 +6551,9 @@ window.addEventListener('unhandledrejection', (event) => {
         if (allPanels.length) {
             tl.to(allPanels, {
                 opacity: 1, y: 0,
-                duration: 0.45,
+                duration: 0.25,
                 ease: 'power2.out',
-                stagger: 0.08
+                stagger: 0.05
             }, 0.05);
         }
 
@@ -6561,10 +6561,10 @@ window.addEventListener('unhandledrejection', (event) => {
         if (others.length) {
             tl.to(others, {
                 opacity: 1, y: 0,
-                duration: 0.45,
+                duration: 0.25,
                 ease: 'power2.out',
-                stagger: 0.04
-            }, 0.12);
+                stagger: 0.03
+            }, 0.1);
         }
 
         // Free GPU compositing layers after all entrance animations complete
@@ -6595,9 +6595,9 @@ window.addEventListener('unhandledrejection', (event) => {
             gsap.killTweensOf(all);
             gsap.to(all, {
                 opacity: 0, y: -18,
-                duration: 0.22,
+                duration: 0.12,
                 ease: 'power2.in',
-                stagger: 0.018,
+                stagger: 0.01,
                 overwrite: 'auto',
                 onComplete: resolve
             });
@@ -6663,7 +6663,7 @@ window.addEventListener('unhandledrejection', (event) => {
                 window._onPageSwitch(pageName);
             }
         } finally {
-            setTimeout(() => { isTransitioning = false; }, 300);
+            setTimeout(() => { isTransitioning = false; }, 150);
         }
     };
 
