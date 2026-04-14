@@ -2857,8 +2857,8 @@ body{overflow:visible!important;overflow-y:auto!important;overflow-x:hidden!impo
             <span class="close-btn" onclick="toggleAuthModal()">×</span>
 
             <div class="modal-tabs">
-                <button class="tab-btn active" onclick="switchAuthTab('login')">登录</button>
-                <button class="tab-btn" onclick="switchAuthTab('register')">注册</button>
+                <button class="tab-btn active" onclick="switchAuthTab('login', event)">登录</button>
+                <button class="tab-btn" onclick="switchAuthTab('register', event)">注册</button>
             </div>
 
             <form id="login-form" class="auth-form active" autocomplete="off">

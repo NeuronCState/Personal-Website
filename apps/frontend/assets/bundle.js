@@ -961,7 +961,7 @@ window.addEventListener('click', (e) => {
 // 登录/注册 Tab 切换
 // ========================================
 
-function switchAuthTab(tab, evt) {
+window.switchAuthTab = function(tab, evt) {
     // 更新 Tab 按钮状态
     const tabBtns = document.querySelectorAll('.tab-btn');
     tabBtns.forEach(btn => btn.classList.remove('active'));
@@ -979,7 +979,7 @@ function switchAuthTab(tab, evt) {
     if (targetForm) {
         targetForm.classList.add('active');
     }
-}
+};
 
 // ========================================
 // 教务系统功能
@@ -8994,15 +8994,15 @@ window.NeuronGPUBridge = (() => {
     // ── Initialisation ─────────────────────────────────────────
 
     async function init() {
-        // Tier 1: WebGPU
-        if (await tryWebGPU()) {
+        // Tier 1: WebGL (default — most compatible)
+        if (tryWebGL()) {
             hideCSSBlobs();
             finishInit();
             return true;
         }
 
-        // Tier 2: WebGL
-        if (tryWebGL()) {
+        // Tier 2: WebGPU (best quality)
+        if (await tryWebGPU()) {
             hideCSSBlobs();
             finishInit();
             return true;
@@ -9910,9 +9910,9 @@ document.addEventListener('DOMContentLoaded', () => {
         btn.addEventListener('click', () => {
             const tab = btn.dataset.tab;
             document.querySelectorAll('.zectrix-nav-item').forEach(b => b.classList.remove('active'));
-            document.querySelectorAll('.zectrix-tab-content').forEach(c => c.classList.remove('active'));
+            document.querySelectorAll('.zectrix-tab-panel').forEach(c => c.classList.remove('active'));
             btn.classList.add('active');
-            const target = document.querySelector(`.zectrix-tab-content[data-tab="${tab}"]`);
+            const target = document.querySelector(`.zectrix-tab-panel[data-panel="${tab}"]`);
             if (target) target.classList.add('active');
         });
     });
