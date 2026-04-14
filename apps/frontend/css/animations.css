@@ -54,6 +54,10 @@
 .nav-hover-lift:hover {
     transform: translateY(-1px);
 }
+.nav-hover-lift:active {
+    transform: scale(0.96);
+    transition: transform 0.1s ease;
+}
 
 /* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
