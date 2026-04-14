@@ -1751,12 +1751,9 @@ func parseExamsJSON(body []byte) map[string]interface{} {
 }
 
 
-// handleGetElectives - 自主选课页面
+// handleGetElectives - 获取选课结果 (使用 JSON 接口)
 func handleGetElectives(w http.ResponseWriter, r *http.Request) {
-	token := r.Header.Get("Authorization")
-	if strings.HasPrefix(token, "Bearer ") {
-		token = token[7:]
-	}
+	token := extractToken(r)
 	if token == "" {
 		jsonError(w, 401, "未提供认证令牌")
 		return
@@ -1769,53 +1766,58 @@ func handleGetElectives(w http.ResponseWriter, r *http.Request) {
 	}
 	ts.Touch()
 
-	teachBaseURL := ts.TeachBaseURLs[0]
-	pageURL := teachBaseURL + "/xsxk/zzxkyzb_cxZzxkYzbIndex.html?gnmkdm=N253512&layout=default"
+	baseURL := ts.TeachBaseURLs[0]
 
-	req, _ := http.NewRequest("GET", pageURL, nil)
+	// 尝试获取已选课程列表 (来自 zzzxkYzb.js 分析)
+	// 如果系统维护中，会返回 HTML 提示页面
+	req, _ := http.NewRequest("GET", baseURL+"/xsxk/zzxkyzb_cxZzxkYzbChoosed.html", nil)
 	req.Header.Set("User-Agent", "Mozilla/5.0")
-	req.Header.Set("Referer", teachBaseURL+"/xtgl/index_initMenu.html")
+	req.Header.Set("X-Requested-With", "XMLHttpRequest")
+	req.Header.Set("Referer", baseURL+"/xsxk/zzxkyzb_cxZzxkYzbIndex.html?gnmkdm=N253512")
+
 	resp, err := ts.Client.Do(req)
-	if err != nil || resp.StatusCode != 200 {
-		jsonError(w, 500, "无法访问选课页面")
+	if err != nil {
+		jsonOK(w, map[string]interface{}{"courses": []map[string]interface{}{}, "count": 0, "message": "无法访问选课系统"})
 		return
 	}
+	defer resp.Body.Close()
+
 	body, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
+	contentType := resp.Header.Get("Content-Type")
 
-	courses := parseElectivesHTML(string(body))
-	jsonOK(w, map[string]interface{}{"courses": courses, "count": len(courses)})
-}
+	// 如果返回 HTML（系统维护页面），返回空数据
+	if strings.Contains(contentType, "text/html") || strings.Contains(string(body), "系统升级维护中") {
+		jsonOK(w, map[string]interface{}{"courses": []map[string]interface{}{}, "count": 0, "maintenance": true})
+		return
+	}
 
-// parseElectivesHTML - 解析选课页面
-func parseElectivesHTML(html string) []map[string]interface{} {
-	var courses []map[string]interface{}
-	doc, _ := goquery.NewDocumentFromReader(strings.NewReader(html))
-
-	doc.Find("table").Each(func(i int, s *goquery.Selection) {
-		s.Find("tr").Each(func(j int, row *goquery.Selection) {
-			cells := row.Find("td")
-			if cells.Length() > 3 {
-				course := map[string]interface{}{}
-				for k := 0; k < cells.Length() && k < 8; k++ {
-					course[fmt.Sprintf("col%d", k)] = strings.TrimSpace(cells.Eq(k).Text())
-				}
-				if len(course) > 0 {
-					courses = append(courses, course)
-				}
+	// 尝试解析为 JSON
+	var choosedData struct {
+		Items []map[string]interface{} `json:"items"`
+	}
+	if err := json.Unmarshal(body, &choosedData); err == nil && choosedData.Items != nil {
+		courses := make([]map[string]interface{}, len(choosedData.Items))
+		for i, item := range choosedData.Items {
+			courses[i] = map[string]interface{}{
+				"kch":    item["kch"],
+				"kcmc":   item["kcmc"],
+				"jxbmc":  item["jxbmc"],
+				"jzgmc":  item["jzgmc"],
+				"xf":     item["xf"],
+				"kklxmc": item["kklxmc"],
 			}
-		})
-	})
+		}
+		jsonOK(w, map[string]interface{}{"courses": courses, "count": len(courses)})
+		return
+	}
 
-	return courses
+	// 非 JSON 响应或解析失败
+	jsonOK(w, map[string]interface{}{"courses": []map[string]interface{}{}, "count": 0})
 }
 
-// handleGetEvaluations - 获取评价列表
+// handleGetEvaluations - 获取评价列表 (使用 JSON jqGrid 接口)
 func handleGetEvaluations(w http.ResponseWriter, r *http.Request) {
-	token := r.Header.Get("Authorization")
-	if strings.HasPrefix(token, "Bearer ") {
-		token = token[7:]
-	}
+	token := extractToken(r)
 	if token == "" {
 		jsonError(w, 401, "未提供认证令牌")
 		return
@@ -1828,45 +1830,61 @@ func handleGetEvaluations(w http.ResponseWriter, r *http.Request) {
 	}
 	ts.Touch()
 
-	teachBaseURL := ts.TeachBaseURLs[0]
-	pageURL := teachBaseURL + "/xspjgl/xspj_cxXspjIndex.html?gnmkdm=N401605&layout=default"
+	// 正确的 JSON API 端点（来自 xspj_index.js 分析）
+	apiURL := ts.TeachBaseURLs[0] + "/xspjgl/xspj_cxXspjIndex.html?doType=query&gnmkdm=N401605"
 
-	req, _ := http.NewRequest("GET", pageURL, nil)
+	// jqGrid 标准分页参数
+	postData := url.Values{
+		"page":      {"1"},
+		"rows":      {"50"},
+		"sidx":      {"kcmc"},
+		"sord":      {"asc"},
+	}
+
+	req, _ := http.NewRequest("POST", apiURL, strings.NewReader(postData.Encode()))
 	req.Header.Set("User-Agent", "Mozilla/5.0")
-	req.Header.Set("Referer", teachBaseURL+"/xtgl/index_initMenu.html")
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("X-Requested-With", "XMLHttpRequest")
+	req.Header.Set("Referer", ts.TeachBaseURLs[0]+"/xspjgl/xspj_cxXspjIndex.html?gnmkdm=N401605")
+
 	resp, err := ts.Client.Do(req)
 	if err != nil || resp.StatusCode != 200 {
-		jsonError(w, 500, "无法访问评价页面")
+		jsonError(w, 500, "无法访问评教接口")
 		return
 	}
-	body, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
+	defer resp.Body.Close()
 
-	evals := parseEvaluationsHTML(string(body))
-	jsonOK(w, map[string]interface{}{"evaluations": evals, "count": len(evals)})
-}
+	var result struct {
+		Total     int                     `json:"total"`
+		PageNo    int                     `json:"pageNo"`
+		Records   int                     `json:"records"`
+		PageSize  int                     `json:"pageSize"`
+		Items     []map[string]interface{} `json:"items"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		jsonError(w, 500, "评教数据解析失败")
+		return
+	}
 
-// parseEvaluationsHTML - 解析评价页面
-func parseEvaluationsHTML(html string) []map[string]interface{} {
-	var evals []map[string]interface{}
-	doc, _ := goquery.NewDocumentFromReader(strings.NewReader(html))
+	// 标准化字段名
+	evals := make([]map[string]interface{}, len(result.Items))
+	for i, item := range result.Items {
+		evals[i] = map[string]interface{}{
+			"jxb_id":    item["jxb_id"],
+			"kch_id":    item["kch_id"],
+			"kcmc":      item["kcmc"],
+			"jxbmc":     item["jxbmc"],
+			"jzgmc":     item["jzgmc"],
+			"xsmc":      item["xsmc"],
+			"fzmc":      item["fzmc"],
+			"tjzt":      item["tjzt"],
+			"tjztmc":    item["tjztmc"],
+			"fqpjzt":    item["fqpjzt"],
+			"sfcjlrjs":  item["sfcjlrjs"],
+		}
+	}
 
-	doc.Find("table").Each(func(i int, s *goquery.Selection) {
-		s.Find("tr").Each(func(j int, row *goquery.Selection) {
-			cells := row.Find("td")
-			if cells.Length() > 2 {
-				eval := map[string]interface{}{}
-				for k := 0; k < cells.Length() && k < 6; k++ {
-					eval[fmt.Sprintf("col%d", k)] = strings.TrimSpace(cells.Eq(k).Text())
-				}
-				if len(eval) > 0 {
-					evals = append(evals, eval)
-				}
-			}
-		})
-	})
-
-	return evals
+	jsonOK(w, map[string]interface{}{"evaluations": evals, "count": len(evals), "total": result.Records})
 }
 
 // handleSubmitEvaluation - 提交评价
