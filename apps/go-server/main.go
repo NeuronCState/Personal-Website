@@ -109,10 +109,27 @@ func main() {
 	// ══════════════════════════════
 	mux.HandleFunc("POST /api/teach/login", handleTeachLogin)
 	mux.HandleFunc("POST /api/teach/quick-login", handleTeachQuickLogin)
+	mux.HandleFunc("POST /api/teach/disconnect", handleTeachDisconnect)
+	mux.HandleFunc("GET /api/teach/menu", handleTeachMenu)
+	mux.HandleFunc("GET /api/teach/info", handleTeachInfo)
 	mux.HandleFunc("POST /api/teach/schedule", handleGetSchedule)
+	mux.HandleFunc("POST /api/teach/schedule/export", handleScheduleExport)
 	mux.HandleFunc("POST /api/teach/grades", handleGetGrades)
+	mux.HandleFunc("GET /api/teach/exams", handleGetExams)
+	mux.HandleFunc("POST /api/teach/exams", handleGetExams)
+	mux.HandleFunc("GET /api/teach/electives", handleGetElectives)
+	mux.HandleFunc("POST /api/teach/electives", handleGetElectives)
+	mux.HandleFunc("GET /api/teach/evaluations", handleGetEvaluations)
+	mux.HandleFunc("POST /api/teach/evaluations", handleGetEvaluations)
+	mux.HandleFunc("POST /api/teach/evaluations/submit", handleSubmitEvaluation)
+	mux.HandleFunc("GET /api/teach/projects", handleGetProjects)
+	mux.HandleFunc("POST /api/teach/projects", handleGetProjects)
+	mux.HandleFunc("POST /api/teach/classrooms", handleGetClassrooms)
+	mux.HandleFunc("GET /api/teach/academic-status", handleGetAcademicStatus)
+	mux.HandleFunc("POST /api/teach/academic-status", handleGetAcademicStatus)
 	mux.HandleFunc("POST /api/teach/evaluation", handleTeachEvaluation)
 	mux.HandleFunc("POST /api/teach/courses", handleTeachCourses)
+	mux.HandleFunc("POST /api/teach/debug", handleTeachDebug)
 
 	// ══════════════════════════════
 	// NAS 路由

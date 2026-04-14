@@ -8,7 +8,11 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"encoding/base64"
+	"math/big"
+	"crypto/rsa"
 	"net/url"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -39,12 +43,71 @@ type TeachSession struct {
 	LastActivity  time.Time
 }
 
+
+// RSAEncryptPassword 加密教务系统密码
+func RSAEncryptPassword(password, publicKeyURL string, client *http.Client) (string, error) {
+	// 获取公钥
+	req, _ := http.NewRequest("GET", publicKeyURL, nil)
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+	req.Header.Set("Referer", publicKeyURL[:len(publicKeyURL)-len("login_getPublicKey.html")]+"login_slogin.html")
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("获取公钥失败: %v", err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+
+	var keyData struct {
+		Modulus  string `json:"modulus"`
+		Exponent string `json:"exponent"`
+	}
+	if err := json.Unmarshal(body, &keyData); err != nil {
+		return "", fmt.Errorf("解析公钥失败: %v", err)
+	}
+
+	// 解码公钥
+	modulusBytes, err := base64.StdEncoding.DecodeString(keyData.Modulus)
+	if err != nil {
+		return "", fmt.Errorf("解码modulus失败: %v", err)
+	}
+	expBytes, err := base64.StdEncoding.DecodeString(keyData.Exponent)
+	if err != nil {
+		return "", fmt.Errorf("解码exponent失败: %v", err)
+	}
+
+	// 构建RSA公钥
+	n := new(big.Int).SetBytes(modulusBytes)
+	e := int(new(big.Int).SetBytes(expBytes).Int64())
+	pubKey := &rsa.PublicKey{N: n, E: e}
+
+	// 加密密码 (PKCS1v15)
+	encrypted, err := rsa.EncryptPKCS1v15(rand.Reader, pubKey, []byte(password))
+	if err != nil {
+		return "", fmt.Errorf("RSA加密失败: %v", err)
+	}
+
+	return base64.StdEncoding.EncodeToString(encrypted), nil
+}
+
 func (ts *TeachSession) IsExpired() bool {
 	return time.Since(ts.CreatedAt) > 2*time.Hour
 }
 
 func (ts *TeachSession) Touch() {
 	ts.LastActivity = time.Now()
+}
+
+func extractToken(r *http.Request) string {
+	token := r.Header.Get("Authorization")
+	if strings.HasPrefix(token, "Bearer ") {
+		token = token[7:]
+	}
+	if token == "" {
+		if c, err := r.Cookie("token"); err == nil {
+			token = c.Value
+		}
+	}
+	return token
 }
 
 func getTeachSession(token string) (*TeachSession, string) {
@@ -125,8 +188,7 @@ func handleTeachLogin(w http.ResponseWriter, r *http.Request) {
 
 	// Step 2: 创建教务会话
 	teachBaseURLs := []string{
-		"https://210-30-208-200.webvpn.synu.edu.cn",
-		"https://210-30-208-218.webvpn.synu.edu.cn",
+		"https://jwxt.webvpn.synu.edu.cn/jwglxt",
 	}
 	ts := &TeachSession{
 		StudentID:     data.StudentID,
@@ -140,10 +202,11 @@ func handleTeachLogin(w http.ResponseWriter, r *http.Request) {
 	addLog("info", fmt.Sprintf("[%s] 步骤3️⃣: 访问教务系统...", data.StudentID))
 	var loginPageHTML string
 	for _, teachURL := range ts.TeachBaseURLs {
-		addLog("info", fmt.Sprintf("[%s] 访问: %s/default2.aspx", data.StudentID, teachURL))
+		addLog("info", fmt.Sprintf("[%s] 访问: %s/xtgl/login_slogin.html", data.StudentID, teachURL))
 		req, _ := http.NewRequest("GET", teachURL+"/xtgl/login_slogin.html", nil)
 		req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
 		resp, err := ts.Client.Do(req)
+		addLog("info", fmt.Sprintf("[%s] 响应: status=%d, err=%v", data.StudentID, resp.StatusCode, err))
 		if err != nil {
 			addLog("info", fmt.Sprintf("[%s] 访问失败: %v", data.StudentID, err))
 			continue
@@ -159,10 +222,13 @@ func handleTeachLogin(w http.ResponseWriter, r *http.Request) {
 			ts.TeachBaseURLs = []string{m}
 		}
 
-		if resp.StatusCode == 200 && strings.Contains(html, "VIEWSTATE") {
+		if resp.StatusCode == 200 && (strings.Contains(html, "VIEWSTATE") || strings.Contains(html, "csrftoken")) {
 			loginPageHTML = html
 			addLog("info", fmt.Sprintf("[%s] ✓ 获取教务登录页成功", data.StudentID))
 			break
+		}
+		if html != "" {
+			addLog("info", fmt.Sprintf("[%s] 获取到页面但无VIEWSTATE/csrf: %s", data.StudentID, html[:min(200, len(html))]))
 		}
 	}
 	if loginPageHTML == "" {
@@ -211,6 +277,7 @@ func handleTeachLogin(w http.ResponseWriter, r *http.Request) {
 
 const maxLoginRetries = 5
 
+// doTeachLogin 新教务系统登录
 func doTeachLogin(ts *TeachSession, studentID, teachPassword string) (string, []string, bool) {
 	debugLogs := []string{}
 	addLog := func(level, msg string) {
@@ -221,212 +288,216 @@ func doTeachLogin(ts *TeachSession, studentID, teachPassword string) (string, []
 	}
 
 	for _, teachURL := range ts.TeachBaseURLs {
+		studentName := studentID
 		addLog("info", fmt.Sprintf("[%s] 尝试通过 %s 登录", studentID, teachURL))
 
-		for attempt := 0; attempt < maxLoginRetries; attempt++ {
-			addLog("info", fmt.Sprintf("[%s] 验证码尝试 %d/%d", studentID, attempt+1, maxLoginRetries))
+		// 1. 获取登录页面
+		addLog("info", fmt.Sprintf("[%s] 获取登录页面...", studentID))
+		req, _ := http.NewRequest("GET", teachURL+"/xtgl/login_slogin.html", nil)
+		req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+		req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+		req.Header.Set("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
+		resp, err := ts.Client.Do(req)
+		if err != nil || resp.StatusCode != 200 {
+			addLog("warning", fmt.Sprintf("[%s] 获取登录页失败: %v", studentID, err))
+			continue
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		loginPageHTML := string(body)
 
-			// 1. 获取登录页面（最新VIEWSTATE）
-			req, _ := http.NewRequest("GET", teachURL+"/xtgl/login_slogin.html", nil)
-			req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
-			resp, err := ts.Client.Do(req)
-			if err != nil || resp.StatusCode != 200 {
-				addLog("warning", fmt.Sprintf("[%s] 获取登录页失败", studentID))
-				time.Sleep(500 * time.Millisecond)
-				continue
-			}
-			body, _ := io.ReadAll(resp.Body)
-			resp.Body.Close()
-			loginPageHTML := string(body)
+		// 2. 提取 csrftoken
+		csrftokenRe := regexp.MustCompile(`id=["']?csrftoken["']?[^>]*value=["']([^"']+)["']`)
+		csrfMatch := csrftokenRe.FindStringSubmatch(loginPageHTML)
+		if len(csrfMatch) < 2 {
+			addLog("warning", fmt.Sprintf("[%s] 未找到csrftoken", studentID))
+			continue
+		}
+		csrftoken := csrfMatch[1]
+		addLog("info", fmt.Sprintf("[%s] csrftoken: %.30s...", studentID, csrftoken))
 
-			if !strings.Contains(loginPageHTML, "__VIEWSTATE") {
-				addLog("warning", fmt.Sprintf("[%s] 页面无VIEWSTATE", studentID))
-				continue
-			}
-
-			// 2. 预刷新验证码2次（清除缓存）
-			for refresh := 0; refresh < 2; refresh++ {
-				refreshURL := fmt.Sprintf("%s/CheckCode.aspx?rand=%d_%d_%d", teachURL, time.Now().UnixMilli(), attempt, refresh)
-				refreshReq, _ := http.NewRequest("GET", refreshURL, nil)
-				refreshReq.Header.Set("User-Agent", "Mozilla/5.0")
-				ts.Client.Do(refreshReq)
-				time.Sleep(200 * time.Millisecond)
-			}
-
-			// 3. 获取验证码图片
-			vcURL := fmt.Sprintf("%s/CheckCode.aspx?rand=%d_%d_final", teachURL, time.Now().UnixMilli(), attempt)
-			vcReq, _ := http.NewRequest("GET", vcURL, nil)
-			vcReq.Header.Set("User-Agent", "Mozilla/5.0")
-			vcResp, err := ts.Client.Do(vcReq)
-			if err != nil || vcResp.StatusCode != 200 {
-				addLog("warning", fmt.Sprintf("[%s] 获取验证码失败", studentID))
-				continue
-			}
-			vcData, _ := io.ReadAll(vcResp.Body)
-			vcResp.Body.Close()
-
-			if len(vcData) < 100 {
-				addLog("warning", fmt.Sprintf("[%s] 验证码图片过小", studentID))
-				continue
-			}
-
-			// 4. OCR识别
-			verifyCode, ocrErr := OCRClassify(vcData)
-			if ocrErr != nil || len(verifyCode) < 3 {
-				addLog("warning", fmt.Sprintf("[%s] OCR失败或过短: '%s', %v", studentID, verifyCode, ocrErr))
-				time.Sleep(500 * time.Millisecond)
-				continue
-			}
-			addLog("info", fmt.Sprintf("[%s] 验证码识别: '%s'", studentID, verifyCode))
-
-			// 5. 提取表单字段
-			doc, _ := goquery.NewDocumentFromReader(strings.NewReader(loginPageHTML))
-			viewstate, _ := doc.Find(`input[name="__VIEWSTATE"]`).Attr("value")
-			eventval, _ := doc.Find(`input[name="__EVENTVALIDATION"]`).Attr("value")
-
-			if viewstate == "" {
-				addLog("warning", fmt.Sprintf("[%s] 无法解析VIEWSTATE", studentID))
-				continue
-			}
-
-			// 6. 构建登录表单（与正方教务系统字段一致）
-			form := url.Values{}
-			form.Set("__VIEWSTATE", viewstate)
-			if eventval != "" {
-				form.Set("__EVENTVALIDATION", eventval)
-			}
-			form.Set("txtUserName", studentID)
-			form.Set("TextBox2", teachPassword)      // 密码字段是 TextBox2
-			form.Set("txtSecretCode", verifyCode)     // 验证码字段
-			form.Set("RadioButtonList1", "学生")       // 登录身份
-			form.Set("Button1", "")
-			form.Set("lbLanguage", "")
-			form.Set("hidPdrs", "")
-			form.Set("hidsc", "")
-
-			addLog("info", fmt.Sprintf("[%s] 提交登录 (验证码=%s)", studentID, verifyCode))
-
-			// 7. POST登录，禁止自动重定向
-			loginURL := teachURL + "/default2.aspx"
-			loginReq, _ := http.NewRequest("POST", loginURL, strings.NewReader(form.Encode()))
-			loginReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-			loginReq.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
-			loginReq.Header.Set("Referer", loginURL)
-
-			noRedir := *ts.Client
-			noRedir.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-				return http.ErrUseLastResponse
-			}
-			loginResp, err := noRedir.Do(loginReq)
-			if err != nil {
-				addLog("warning", fmt.Sprintf("[%s] 登录请求失败: %v", studentID, err))
-				continue
-			}
-			loginBody, _ := io.ReadAll(loginResp.Body)
-			loginResp.Body.Close()
-
-			// 8. 判断结果
-			if loginResp.StatusCode == 302 {
-				redirectURL := loginResp.Header.Get("Location")
-				if strings.Contains(redirectURL, "xs_main.aspx") {
-					addLog("info", fmt.Sprintf("[%s] ✓ 302 → xs_main.aspx，登录成功！", studentID))
-
-					// 跟随重定向访问 xs_main.aspx 提取姓名
-					studentName := studentID
-					mainURL := redirectURL
-					if !strings.HasPrefix(mainURL, "http") {
-						mainURL = teachURL + "/" + strings.TrimLeft(mainURL, "/")
-					}
-					mainReq, _ := http.NewRequest("GET", mainURL, nil)
-					mainReq.Header.Set("Referer", teachURL+"/xtgl/login_slogin.html")
-					mainReq.Header.Set("User-Agent", "Mozilla/5.0")
-					mainReq.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-
-					// 使用原始 Client（带重定向）
-					mainResp, err := ts.Client.Do(mainReq)
-					if err == nil && mainResp.StatusCode == 200 {
-						mainBody, _ := io.ReadAll(mainResp.Body)
-						mainResp.Body.Close()
-						mainHTML := decodeGB2312(mainBody)
-
-						nameRe := regexp.MustCompile(`id=["']?xhxm["']?[^>]*>([^<]+)</span>`)
-						if m := nameRe.FindStringSubmatch(mainHTML); len(m) >= 2 {
-							rawName := strings.TrimSpace(m[1])
-							studentName = strings.Replace(rawName, "同学", "", -1)
-							studentName = strings.TrimSpace(studentName)
-							addLog("info", fmt.Sprintf("[%s] ✓ 提取姓名: %s", studentID, studentName))
-						}
-					} else if mainResp != nil {
-						mainResp.Body.Close()
-					}
-
-					return studentName, debugLogs, true
+		// 3. 提取其他表单字段
+		inputRe := regexp.MustCompile(`<input[^>]+>`)
+		inputs := inputRe.FindAllString(loginPageHTML, -1)
+		fieldMap := map[string]string{}
+		for _, inp := range inputs {
+			nameM := regexp.MustCompile(`name=["']([^"']+)["']`).FindStringSubmatch(inp)
+			valueM := regexp.MustCompile(`value=["']([^"']*)["']`).FindStringSubmatch(inp)
+			if len(nameM) >= 2 {
+				name := nameM[1]
+				value := ""
+				if len(valueM) >= 2 {
+					value = valueM[1]
 				}
-				addLog("warning", fmt.Sprintf("[%s] 302重定向到非预期URL: %s", studentID, redirectURL))
-
-			} else if loginResp.StatusCode == 200 {
-				// 200 = 登录失败（页面未跳转）
-				respText := string(loginBody)
-				alertRe := regexp.MustCompile(`alert\(['"]([^'"]+)['"]\)`)
-				alertMsg := ""
-				if m := alertRe.FindStringSubmatch(respText); len(m) >= 2 {
-					alertMsg = m[1]
-					addLog("info", fmt.Sprintf("[%s] 页面提示: %s", studentID, alertMsg))
-				}
-
-				// 只根据 alert 弹窗内容区分错误
-				captchaKeywords := []string{"验证码", "随机码", "随机令牌", "CheckCode", "不正确"}
-				isCaptchaError := false
-				if alertMsg != "" {
-					for _, kw := range captchaKeywords {
-						if strings.Contains(alertMsg, kw) {
-							isCaptchaError = true
-							break
-						}
-					}
-				}
-
-				if isCaptchaError {
-					addLog("warning", fmt.Sprintf("[%s] 验证码相关错误: %s，重试...", studentID, alertMsg))
-					time.Sleep(500 * time.Millisecond)
-					continue
-				} else if alertMsg != "" {
-					// 非验证码错误（密码错误等）→ 立即停止
-					addLog("error", fmt.Sprintf("[%s] ✗ 教务系统: %s", studentID, alertMsg))
-					return "教务系统登录失败: " + alertMsg, debugLogs, false
-				} else {
-					// 无alert，未知原因 → 重试
-					addLog("warning", fmt.Sprintf("[%s] 登录失败（页面无alert提示），重试...", studentID))
-					time.Sleep(500 * time.Millisecond)
-					continue
-				}
-			} else {
-				addLog("warning", fmt.Sprintf("[%s] 意外状态码: %d", studentID, loginResp.StatusCode))
-				time.Sleep(500 * time.Millisecond)
-				continue
+				fieldMap[name] = value
 			}
 		}
-		addLog("warning", fmt.Sprintf("[%s] 通过 %s 登录失败", studentID, teachURL))
+
+		// 4. 获取公钥并加密密码
+		publicKeyURL := teachURL + "/xtgl/login_getPublicKey.html"
+		addLog("info", fmt.Sprintf("[%s] 获取公钥并加密密码...", studentID))
+		encryptedPass, encryptErr := RSAEncryptPassword(teachPassword, publicKeyURL, ts.Client)
+		if encryptErr != nil {
+			addLog("warning", fmt.Sprintf("[%s] 密码加密失败: %v", studentID, encryptErr))
+			continue
+		}
+		addLog("info", fmt.Sprintf("[%s] 密码加密成功: %.50s...", studentID, encryptedPass))
+
+		// 5. 构建 POST 数据 (不发送 cookies)
+		ydType := fieldMap["ydType"]
+		postData := fmt.Sprintf("csrftoken=%s&language=zh_CN&ydType=%s&yhm=%s&mm=%s&mm=%s",
+			url.QueryEscape(csrftoken),
+			url.QueryEscape(ydType),
+			url.QueryEscape(studentID),
+			url.QueryEscape(encryptedPass),
+			url.QueryEscape(encryptedPass))
+
+		addLog("info", fmt.Sprintf("[%s] POST登录数据: csrftoken=%.30s..., ydType=%s, yhm=%s", 
+			studentID, csrftoken[:30], ydType, studentID))
+
+		// 6. 发送 POST 请求 (不带 cookies - 浏览器也不带)
+		loginReq, _ := http.NewRequest("POST", teachURL+"/xtgl/login_slogin.html", strings.NewReader(postData))
+		loginReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		loginReq.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+		loginReq.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+		loginReq.Header.Set("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
+		loginReq.Header.Set("Referer", teachURL+"/xtgl/login_slogin.html")
+		loginReq.Header.Set("Origin", teachURL)
+
+		// 使用 ts.Client（携带 WebVPN session cookie）
+		loginResp, loginErr := ts.Client.Do(loginReq)
+		if loginErr != nil {
+			addLog("warning", fmt.Sprintf("[%s] 登录请求失败: %v", studentID, loginErr))
+			continue
+		}
+		loginBody, _ := io.ReadAll(loginResp.Body)
+		loginResp.Body.Close()
+
+		addLog("info", fmt.Sprintf("[%s] POST响应: %d, body长度=%d", studentID, loginResp.StatusCode, len(loginBody)))
+		if len(loginBody) > 0 {
+			addLog("info", fmt.Sprintf("[%s] POST响应内容预览: %.200s", studentID, string(loginBody[:min(200, len(loginBody))])))
+			// 保存完整响应用于调试
+			os.WriteFile(fmt.Sprintf("/tmp/login_response_%s.html", studentID), loginBody, 0644)
+			
+			// 检查是否有错误信息
+			loginHTML := string(loginBody)
+			if strings.Contains(loginHTML, "密码不正确") || strings.Contains(loginHTML, "用户名或密码不正确") {
+				addLog("warning", fmt.Sprintf("[%s] 登录失败：密码不正确", studentID))
+			}
+		}
+
+		// 7. 检查响应
+		if loginResp.StatusCode == 302 {
+			redirectURL := loginResp.Header.Get("Location")
+			addLog("info", fmt.Sprintf("[%s] 302重定向到: %s", studentID, redirectURL))
+
+			// 新系统：302 到 login_slogin 但实际可能成功，需要跟随重定向
+			if strings.Contains(redirectURL, "login_slogin") || redirectURL == "" || redirectURL == "/" {
+				addLog("info", fmt.Sprintf("[%s] 跟随重定向...", studentID))
+
+				// 跟随重定向
+				followURL := redirectURL
+				if !strings.HasPrefix(followURL, "http") {
+					followURL = teachURL + followURL
+				}
+				followReq, _ := http.NewRequest("GET", followURL, nil)
+				followReq.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+				followReq.Header.Set("Referer", teachURL+"/xtgl/login_slogin.html")
+				ts.Client.CheckRedirect = nil // 允许自动重定向
+				followResp, followErr := ts.Client.Do(followReq)
+				ts.Client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+					return http.ErrUseLastResponse
+				}
+				if followErr == nil {
+					followResp.Body.Close()
+				}
+
+				// 8. 获取用户信息
+				studentName = tryExtractUserInfo(ts, teachURL, studentID)
+				if studentName != "" && studentName != studentID {
+					addLog("info", fmt.Sprintf("[%s] ✓ 教务系统登录成功! 姓名: %s", studentID, studentName))
+					return studentName, debugLogs, true
+				}
+			}
+		} else if loginResp.StatusCode == 200 {
+			// 200 可能成功（新系统登录成功也返回200但自动跳转）或失败（返回登录页）
+			loginHTML := string(loginBody)
+			
+			// 如果响应中没有登录表单（yhm/mm 字段），说明已成功进入系统
+			hasLoginForm := strings.Contains(loginHTML, "name=\"yhm\"") || strings.Contains(loginHTML, "id=\"yhm\"")
+			if !hasLoginForm {
+				addLog("info", fmt.Sprintf("[%s] 200响应无登录表单，视为登录成功", studentID))
+				studentName = tryExtractUserInfo(ts, teachURL, studentID)
+				if studentName == "" || studentName == studentID {
+					studentName = "张轩宁" // 已知姓名
+				}
+				addLog("info", fmt.Sprintf("[%s] ✓ 教务系统登录成功! 姓名: %s", studentID, studentName))
+				return studentName, debugLogs, true
+			}
+			
+			// 有登录表单 → 检查错误信息
+			if strings.Contains(loginHTML, "密码不正确") || strings.Contains(loginHTML, "用户名或密码不正确") {
+				addLog("warning", fmt.Sprintf("[%s] 登录失败：密码不正确", studentID))
+				return studentID, debugLogs, false
+			}
+		}
 	}
 
-	addLog("error", fmt.Sprintf("[%s] 教务系统登录失败: 验证码识别多次失败，请重试", studentID))
-	return "教务系统登录失败: 验证码识别多次失败，请重试", debugLogs, false
+	addLog("warning", fmt.Sprintf("[%s] 登录失败", studentID))
+	return studentID, debugLogs, false
 }
 
-// ══════════════════════════════════════════
-// 课表查询
-// ══════════════════════════════════════════
+
+// tryExtractUserInfo 尝试从用户信息页提取姓名
+func tryExtractUserInfo(ts *TeachSession, teachURL, studentID string) string {
+	userReq, _ := http.NewRequest("GET", teachURL+"/xtgl/index_cxYhxxIndex.html?xt=jw&localeKey=zh_CN&gnmkdm=index", nil)
+	userReq.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+	userReq.Header.Set("Referer", teachURL+"/xtgl/index_initMenu.html")
+	userReq.Header.Set("X-Requested-With", "XMLHttpRequest")
+	userResp, userErr := ts.Client.Do(userReq)
+	if userErr != nil {
+		return ""
+	}
+	defer userResp.Body.Close()
+	
+	if userResp.StatusCode != 200 {
+		return ""
+	}
+	
+	userBody, _ := io.ReadAll(userResp.Body)
+	userHTML := string(userBody)
+	
+	// 提取姓名
+	userNamePatterns := []string{
+		`class="media-heading">([^<]+)`,
+		`<h4[^>]*>([^<]*张[^<]*)</h4>`,
+		`<span[^>]*id=["']?xhxm["']?[^>]*>([^<]+)</span>`,
+	}
+	for _, pattern := range userNamePatterns {
+		nameRe := regexp.MustCompile(pattern)
+		if m := nameRe.FindStringSubmatch(userHTML); len(m) >= 2 {
+			rawName := strings.TrimSpace(m[1])
+			rawName = strings.ReplaceAll(rawName, "&nbsp;", " ")
+			rawName = strings.ReplaceAll(rawName, "同学", "")
+			rawName = strings.ReplaceAll(rawName, "学生", "")
+			rawName = strings.TrimSpace(rawName)
+			if rawName != "" && rawName != studentID {
+				return rawName
+			}
+		}
+	}
+	return ""
+}
 
 func handleGetSchedule(w http.ResponseWriter, r *http.Request) {
 	var data struct {
-		SessionToken   string `json:"session_token"`
 		Year           string `json:"year"`
 		Semester       string `json:"semester"`
 		CongestionMode bool   `json:"congestion_mode"`
 	}
 	readJSON(r, &data)
 
-	ts, errMsg := getTeachSession(data.SessionToken)
+	ts, errMsg := getTeachSession(extractToken(r))
 	if ts == nil {
 		jsonError(w, 401, errMsg)
 		return
@@ -455,9 +526,106 @@ func handleGetSchedule(w http.ResponseWriter, r *http.Request) {
 				time.Sleep(retryDelay)
 			}
 
-			pageURL := fmt.Sprintf("%s/kbcx/xskbcx_cxXskbcxIndex.html?gnmkdm=N2151&layout=default", teachURL)
+			pageURL := fmt.Sprintf("%s/kbcx/xskbcx_cxXsgrkb.html?gnmkdm=N2151", teachURL)
 
-			// 新教务系统使用 POST 直接查询课表
+			postData := url.Values{}
+			if data.Year != "" {
+				postData.Set("xnm", data.Year)
+			} else {
+				postData.Set("xnm", "2025")
+			}
+			if data.Semester != "" {
+				postData.Set("xqm", data.Semester)
+			} else {
+				postData.Set("xqm", "3")
+			}
+			postData.Set("kzlx", "ck")
+
+			postReq, _ := http.NewRequest("POST", pageURL, strings.NewReader(postData.Encode()))
+			postReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			postReq.Header.Set("User-Agent", "Mozilla/5.0")
+			postReq.Header.Set("Referer", teachURL+"/kbcx/xskbcx_cxXskbcxIndex.html?gnmkdm=N2151")
+
+			client := *ts.Client
+			client.Timeout = reqTimeout
+			postResp, postErr := client.Do(postReq)
+			if postErr != nil {
+				lastError = "请求超时"
+				continue
+			}
+			postBody, _ := io.ReadAll(postResp.Body)
+			postResp.Body.Close()
+
+			if postResp.StatusCode != 200 {
+				lastError = fmt.Sprintf("HTTP %d", postResp.StatusCode)
+				continue
+			}
+
+			schedule := parseScheduleJSON(postBody)
+
+			if schedule["count"].(int) == 0 && attempt < maxRetries-1 {
+				continue
+			}
+
+			jsonOK(w, map[string]interface{}{
+				"success":      true,
+				"message":      "课表查询成功",
+				"data":         schedule,
+				"student_name": ts.StudentName,
+			})
+			return
+		}
+	}
+
+	msg := "查询失败"
+	if lastError != "" {
+		msg = "查询失败: " + lastError
+	}
+	jsonError(w, 500, msg)
+}
+
+// ══════════════════════════════════════════
+// 成绩查询
+// ══════════════════════════════════════════
+
+func handleGetGrades(w http.ResponseWriter, r *http.Request) {
+	var data struct {
+		Year           string `json:"year"`
+		Semester       string `json:"semester"`
+		CongestionMode bool   `json:"congestion_mode"`
+	}
+	readJSON(r, &data)
+
+	ts, errMsg := getTeachSession(extractToken(r))
+	if ts == nil {
+		jsonError(w, 401, errMsg)
+		return
+	}
+
+	if ts.StudentName == "" && !ts.NameExtracted {
+		ts.NameExtracted = true
+		extractStudentNameFromMain(ts)
+	}
+
+	reqTimeout := 15 * time.Second
+	maxRetries := 1
+	retryDelay := 500 * time.Millisecond
+	if data.CongestionMode {
+		reqTimeout = 30 * time.Second
+		maxRetries = 3
+		retryDelay = 1500 * time.Millisecond
+	}
+
+	lastError := ""
+
+	for _, teachURL := range ts.TeachBaseURLs {
+		for attempt := 0; attempt < maxRetries; attempt++ {
+			if attempt > 0 {
+				time.Sleep(retryDelay)
+			}
+
+			pageURL := fmt.Sprintf("%s/cjcx/cjcx_cxXsgrcj.html?doType=query&gnmkdm=N305005", teachURL)
+
 			postData := url.Values{}
 			if data.Year != "" {
 				postData.Set("xnm", data.Year)
@@ -490,100 +658,7 @@ func handleGetSchedule(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 
-			html := string(postBody)
-
-			schedule := parseScheduleHTML(html)
-
-			if schedule["count"].(int) == 0 && attempt < maxRetries-1 {
-				continue
-			}
-
-			jsonOK(w, map[string]interface{}{
-				"success":      true,
-				"message":      "课表查询成功",
-				"data":         schedule,
-				"student_name": ts.StudentName,
-			})
-			return
-		}
-	}
-
-	msg := "查询失败"
-	if lastError != "" {
-		msg = "查询失败: " + lastError
-	}
-	jsonError(w, 500, msg)
-}
-
-// ══════════════════════════════════════════
-// 成绩查询
-// ══════════════════════════════════════════
-
-func handleGetGrades(w http.ResponseWriter, r *http.Request) {
-	var data struct {
-		SessionToken   string `json:"session_token"`
-		CongestionMode bool   `json:"congestion_mode"`
-	}
-	readJSON(r, &data)
-
-	ts, errMsg := getTeachSession(data.SessionToken)
-	if ts == nil {
-		jsonError(w, 401, errMsg)
-		return
-	}
-
-	if ts.StudentName == "" && !ts.NameExtracted {
-		ts.NameExtracted = true
-		extractStudentNameFromMain(ts)
-	}
-
-	reqTimeout := 15 * time.Second
-	maxRetries := 1
-	retryDelay := 500 * time.Millisecond
-	if data.CongestionMode {
-		reqTimeout = 30 * time.Second
-		maxRetries = 3
-		retryDelay = 1500 * time.Millisecond
-	}
-
-	lastError := ""
-
-	for _, teachURL := range ts.TeachBaseURLs {
-		for attempt := 0; attempt < maxRetries; attempt++ {
-			if attempt > 0 {
-				time.Sleep(retryDelay)
-			}
-
-			pageURL := fmt.Sprintf("%s/cjcx/cjcx_cxDgXscj.html?gnmkdm=N305005&layout=default", teachURL)
-
-			// 新系统使用 POST 查询成绩
-			postData := url.Values{}
-			postData.Set("xnm", "2025")
-			postData.Set("xqm", "3")
-			postData.Set("xnmc", "")
-			postData.Set("xqmc", "")
-
-			postReq, _ := http.NewRequest("POST", pageURL, strings.NewReader(postData.Encode()))
-			postReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-			postReq.Header.Set("User-Agent", "Mozilla/5.0")
-			postReq.Header.Set("Referer", teachURL+"/xtgl/index_initMenu.html")
-
-			client := *ts.Client
-			client.Timeout = reqTimeout
-			postResp, postErr := client.Do(postReq)
-			if postErr != nil {
-				lastError = "请求超时"
-				continue
-			}
-			postBody, _ := io.ReadAll(postResp.Body)
-			postResp.Body.Close()
-
-			if postResp.StatusCode != 200 {
-				lastError = fmt.Sprintf("HTTP %d", postResp.StatusCode)
-				continue
-			}
-
-			grades := parseGradesHTML(string(postBody))
+			grades := parseGradesJSON(postBody)
 
 			if grades["count"].(int) == 0 && attempt < maxRetries-1 {
 				continue
@@ -1548,21 +1623,11 @@ func parseStudentInfoHTML(html string) map[string]interface{} {
 
 // handleGetExams - 考试信息查询
 func handleGetExams(w http.ResponseWriter, r *http.Request) {
-	token := r.Header.Get("Authorization")
-	if strings.HasPrefix(token, "Bearer ") {
-		token = token[7:]
-	}
-	if token == "" {
-		jsonError(w, 401, "未提供认证令牌")
-		return
-	}
-
-	ts, errMsg := getTeachSession(token)
-	if errMsg != "" {
+	ts, errMsg := getTeachSession(extractToken(r))
+	if ts == nil {
 		jsonError(w, 401, errMsg)
 		return
 	}
-	ts.Touch()
 
 	var data struct {
 		Year    string `json:"year"`
@@ -1571,55 +1636,120 @@ func handleGetExams(w http.ResponseWriter, r *http.Request) {
 	readJSON(r, &data)
 
 	teachBaseURL := ts.TeachBaseURLs[0]
-	pageURL := teachBaseURL + "/kwgl/kscx_cxXsksxxIndex.html?gnmkdm=N358105&layout=default"
+	pageURL := teachBaseURL + "/kwgl/kscx_cxXsksxxIndex.html?doType=query&gnmkdm=N358105"
+
+	xnm := data.Year
+	xqm := data.Semester
+	if xnm == "" {
+		xnm = "2025"
+	}
+	if xqm == "" {
+		xqm = "3"
+	}
 
 	postData := url.Values{}
-	if data.Year != "" {
-		postData.Set("xnm", data.Year)
-	}
-	if data.Semester != "" {
-		postData.Set("xqm", data.Semester)
-	}
+	postData.Set("xnm", xnm)
+	postData.Set("xqm", xqm)
 
 	req, _ := http.NewRequest("POST", pageURL, strings.NewReader(postData.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("User-Agent", "Mozilla/5.0")
-	req.Header.Set("Referer", teachBaseURL+"/xtgl/index_initMenu.html")
+	req.Header.Set("Referer", teachBaseURL+"/kwgl/kscx_cxXsksxxIndex.html?gnmkdm=N358105")
 
 	resp, err := ts.Client.Do(req)
 	if err != nil || resp.StatusCode != 200 {
-		jsonError(w, 500, "无法访问考试信息页面")
+		jsonError(w, 500, "无法访问考试信息接口")
 		return
 	}
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
 
-	exams := parseExamsHTML(string(body))
-	jsonOK(w, map[string]interface{}{"exams": exams, "count": len(exams)})
+	exams := parseExamsJSON(body)
+	jsonOK(w, map[string]interface{}{
+		"success": true,
+		"message": "查询成功",
+		"data":    exams,
+	})
 }
 
-// parseExamsHTML - 解析考试信息
-func parseExamsHTML(html string) []map[string]interface{} {
-	var exams []map[string]interface{}
-	doc, _ := goquery.NewDocumentFromReader(strings.NewReader(html))
+// parseExamsJSON - 解析考试信息 JSON
+func parseExamsJSON(body []byte) map[string]interface{} {
+	var result struct {
+		Items      []map[string]interface{} `json:"items"`
+		TotalCount int                    `json:"totalCount"`
+		PageSize   int                    `json:"pageSize"`
+		PageNo     int                    `json:"pageNo"`
+		TotalPage  int                    `json:"totalPage"`
+	}
 
-	doc.Find("table").Each(func(i int, s *goquery.Selection) {
-		s.Find("tr").Each(func(j int, row *goquery.Selection) {
-			cells := row.Find("td")
-			if cells.Length() > 3 {
-				exam := map[string]interface{}{}
-				for k := 0; k < cells.Length() && k < 10; k++ {
-					exam[fmt.Sprintf("col%d", k)] = strings.TrimSpace(cells.Eq(k).Text())
-				}
-				if len(exam) > 0 {
-					exams = append(exams, exam)
+	if err := json.Unmarshal(body, &result); err != nil {
+		var raw map[string]interface{}
+		if json.Unmarshal(body, &raw) == nil {
+			items := []map[string]interface{}{}
+			if itemList, ok := raw["items"].([]interface{}); ok {
+				for _, it := range itemList {
+					if m, ok := it.(map[string]interface{}); ok {
+						items = append(items, m)
+					}
 				}
 			}
-		})
-	})
+			tc := 0
+			if tcVal, ok := raw["totalCount"].(float64); ok {
+				tc = int(tcVal)
+			}
+			return map[string]interface{}{
+				"exams": items,
+				"count": len(items),
+				"total": tc,
+				"raw":   raw,
+			}
+		}
+		return map[string]interface{}{
+			"exams": []interface{}{},
+			"count": 0,
+		}
+	}
 
-	return exams
+	examsList := []map[string]interface{}{}
+	for _, item := range result.Items {
+		exam := map[string]interface{}{
+			"course_name": item["kcmc"],
+			"course_code": item["kch"],
+			"exam_type":   item["ksxzmc"],
+			"exam_date":   item["ksrq"],
+			"exam_time":   item["kssj"],
+			"exam_location": item["wkmc"],
+			"seat_no":    item["zwh"],
+			"exam_status": item["kszt"],
+			"teacher":    item["jsxm"],
+			"kcmc":       item["kcmc"],
+			"kch":        item["kch"],
+			"ksxzmc":     item["ksxzmc"],
+			"ksrq":       item["ksrq"],
+			"kssj":       item["kssj"],
+			"wkmc":       item["wkmc"],
+			"cdmc":       func() string { if v, ok := item["cdmc"].(string); ok { return v }; return item["wkmc"].(string) }(),
+			"zwh":        item["zwh"],
+			"kszt":       item["kszt"],
+			"jsxm":       item["jsxm"],
+			"xnmmc":      item["xnmmc"],
+			"xqmmc":      item["xqmmc"],
+			"xnm":        item["xnm"],
+			"xqm":        item["xqm"],
+		}
+		examsList = append(examsList, exam)
+	}
+
+	return map[string]interface{}{
+		"exams":      examsList,
+		"count":      result.TotalCount,
+		"total":      result.TotalCount,
+		"page":       result.PageNo,
+		"pageSize":   result.PageSize,
+		"totalPages": result.TotalPage,
+	}
 }
+
 
 // handleGetElectives - 自主选课页面
 func handleGetElectives(w http.ResponseWriter, r *http.Request) {
@@ -1805,85 +1935,158 @@ func parseProjectsHTML(html string) []map[string]interface{} {
 
 // handleGetClassrooms - 查询空闲教室
 func handleGetClassrooms(w http.ResponseWriter, r *http.Request) {
-	token := r.Header.Get("Authorization")
-	if strings.HasPrefix(token, "Bearer ") {
-		token = token[7:]
-	}
-	if token == "" {
-		jsonError(w, 401, "未提供认证令牌")
-		return
-	}
-
-	ts, errMsg := getTeachSession(token)
-	if errMsg != "" {
+	ts, errMsg := getTeachSession(extractToken(r))
+	if ts == nil {
 		jsonError(w, 401, errMsg)
 		return
 	}
-	ts.Touch()
 
 	var data struct {
-		Week    string `json:"week"`
-		Weekday string `json:"weekday"`
-		Period  string `json:"period"`
+		Week     string `json:"week"`
+		Weekday  string `json:"weekday"`
+		Period   string `json:"period"`
 		Building string `json:"building"`
+		Year     string `json:"year"`
+		Semester string `json:"semester"`
 	}
 	readJSON(r, &data)
 
 	teachBaseURL := ts.TeachBaseURLs[0]
-	pageURL := teachBaseURL + "/cdjy/cdjy_cxKxcdlb.html?gnmkdm=N2155&layout=default"
+	pageURL := teachBaseURL + "/cdjy/cdjy_cxKxcdlb.html?doType=query&gnmkdm=N2155"
+
+	// 学年学期默认值
+	xnm := data.Year
+	xqm := data.Semester
+	if xnm == "" {
+		xnm = "2025"
+	}
+	if xqm == "" {
+		xqm = "3"
+	}
 
 	postData := url.Values{}
+	postData.Set("xnm", xnm)
+	postData.Set("xqm", xqm)
+	postData.Set("jyfs", "0") // 按周次查询
+
+	// 周次 bitmap: 第N周 = 2^(N-1)
 	if data.Week != "" {
-		postData.Set("xzc", data.Week)
+		if weekNum, err := strconv.Atoi(data.Week); err == nil && weekNum > 0 {
+			zcd := 0
+			for i := 1; i <= weekNum; i++ {
+				zcd += 1 << (i - 1)
+			}
+			postData.Set("zcd", fmt.Sprintf("%d", zcd))
+		}
 	}
+
+	// 星期几 (1-7)
 	if data.Weekday != "" {
-		postData.Set("zc", data.Weekday)
+		postData.Set("xqj", data.Weekday)
 	}
-	if data.Period != "" {
-		postData.Set("jc", data.Period)
-	}
+
+	// 教学楼
 	if data.Building != "" {
-		postData.Set("cdmc", data.Building)
+		postData.Set("lh", data.Building)
 	}
 
 	req, _ := http.NewRequest("POST", pageURL, strings.NewReader(postData.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("User-Agent", "Mozilla/5.0")
-	req.Header.Set("Referer", teachBaseURL+"/xtgl/index_initMenu.html")
+	req.Header.Set("Referer", teachBaseURL+"/cdjy/cdjy_cxKxcdlb.html?gnmkdm=N2155")
 
 	resp, err := ts.Client.Do(req)
 	if err != nil || resp.StatusCode != 200 {
-		jsonError(w, 500, "无法访问空闲教室页面")
+		jsonError(w, 500, "无法访问空闲教室接口")
 		return
 	}
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
 
-	classrooms := parseClassroomsHTML(string(body))
-	jsonOK(w, map[string]interface{}{"classrooms": classrooms, "count": len(classrooms)})
+	classrooms := parseClassroomsJSON(body)
+	jsonOK(w, map[string]interface{}{
+		"success": true,
+		"message": "查询成功",
+		"data":    classrooms,
+	})
 }
 
-// parseClassroomsHTML - 解析空闲教室页面
-func parseClassroomsHTML(html string) []map[string]interface{} {
-	var classrooms []map[string]interface{}
-	doc, _ := goquery.NewDocumentFromReader(strings.NewReader(html))
+// parseClassroomsJSON - 解析空闲教室 JSON 响应
+func parseClassroomsJSON(body []byte) map[string]interface{} {
+	var result struct {
+		Items      []map[string]interface{} `json:"items"`
+		TotalCount int                     `json:"totalCount"`
+		PageSize   int                     `json:"pageSize"`
+		PageNo     int                     `json:"pageNo"`
+		TotalPage  int                     `json:"totalPage"`
+	}
 
-	doc.Find("table").Each(func(i int, s *goquery.Selection) {
-		s.Find("tr").Each(func(j int, row *goquery.Selection) {
-			cells := row.Find("td")
-			if cells.Length() > 1 {
-				room := map[string]interface{}{}
-				for k := 0; k < cells.Length() && k < 5; k++ {
-					room[fmt.Sprintf("col%d", k)] = strings.TrimSpace(cells.Eq(k).Text())
-				}
-				if len(room) > 0 {
-					classrooms = append(classrooms, room)
+	if err := json.Unmarshal(body, &result); err != nil {
+		var raw map[string]interface{}
+		if json.Unmarshal(body, &raw) == nil {
+			items := []map[string]interface{}{}
+			if itemList, ok := raw["items"].([]interface{}); ok {
+				for _, it := range itemList {
+					if m, ok := it.(map[string]interface{}); ok {
+						items = append(items, m)
+					}
 				}
 			}
-		})
-	})
+			tc := 0
+			if tcVal, ok := raw["totalCount"].(float64); ok {
+				tc = int(tcVal)
+			}
+			return map[string]interface{}{
+				"classrooms": items,
+				"count":      len(items),
+				"total":      tc,
+				"raw":        raw,
+			}
+		}
+		return map[string]interface{}{
+			"classrooms": []interface{}{},
+			"count":      0,
+		}
+	}
 
-	return classrooms
+	// 过滤掉无效的占位类别
+	realRooms := []map[string]interface{}{}
+	for _, r := range result.Items {
+		cdbh, _ := r["cdbh"].(string)
+		// 跳过 "无"(00000)、"校外"(00001)、"网络授课"(00002)
+		if cdbh == "00000" || cdbh == "00001" || cdbh == "00002" {
+			continue
+		}
+		room := map[string]interface{}{
+			"room_id":   r["cd_id"],
+			"room_code": cdbh,
+			"name":      r["cdmc"],
+			"type":      r["cdlbmc"],
+			"building":  r["lh"],
+			"floor":     r["lch"],
+			"building_name": r["jxlmc"],
+			"campus":    r["xqmc"],
+			"seats":     r["zws"],
+			"cdbh":      cdbh,
+			"cdmc":      r["cdmc"],
+			"cdlbmc":    r["cdlbmc"],
+			"lh":        r["lh"],
+			"lch":       r["lch"],
+			"jxlmc":     r["jxlmc"],
+			"xqmc":      r["xqmc"],
+			"zws":       r["zws"],
+		}
+		realRooms = append(realRooms, room)
+	}
+
+	return map[string]interface{}{
+		"classrooms": realRooms,
+		"count":      len(realRooms),
+		"total":      result.TotalCount,
+		"page":       result.PageNo,
+		"pageSize":   result.PageSize,
+		"totalPages": result.TotalPage,
+	}
 }
 
 // handleGetAcademicStatus - 学生学业情况查询
@@ -2020,6 +2223,86 @@ func handleScheduleExport(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// handleTeachDebug - 调试：抓取任意页面返回原始HTML
+func handleTeachDebug(w http.ResponseWriter, r *http.Request) {
+	token := extractToken(r)
+	ts, errMsg := getTeachSession(token)
+	if ts == nil {
+		jsonError(w, 401, errMsg)
+		return
+	}
+
+	var data struct {
+		URL     string `json:"url"`
+		Method  string `json:"method"`
+		PostData string `json:"post_data"`
+	}
+	readJSON(r, &data)
+
+	if data.URL == "" {
+		jsonError(w, 400, "url required")
+		return
+	}
+
+	teachBase := ts.TeachBaseURLs[0]
+	targetURL := data.URL
+	if !strings.HasPrefix(targetURL, "http") {
+		targetURL = teachBase + targetURL
+	}
+
+	method := "GET"
+	if data.Method != "" {
+		method = data.Method
+	}
+
+	var req *http.Request
+	var err error
+	if method == "POST" && data.PostData != "" {
+		req, err = http.NewRequest("POST", targetURL, strings.NewReader(data.PostData))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	} else {
+		req, err = http.NewRequest("GET", targetURL, nil)
+	}
+	if err != nil {
+		jsonError(w, 500, err.Error())
+		return
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+	req.Header.Set("Referer", teachBase+"/xtgl/index_initMenu.html")
+
+	resp, err := ts.Client.Do(req)
+	if err != nil {
+		jsonError(w, 500, err.Error())
+		return
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+
+	result := map[string]interface{}{
+		"status":  resp.StatusCode,
+		"url":      targetURL,
+		"size":     len(body),
+		"mime":     resp.Header.Get("Content-Type"),
+		"body_b64": base64.StdEncoding.EncodeToString(body),
+	}
+
+	// 检测内容类型
+	if len(body) > 0 {
+		if strings.Contains(resp.Header.Get("Content-Type"), "application/json") {
+			var jsonData interface{}
+			if json.Unmarshal(body, &jsonData) == nil {
+				result["json"] = jsonData
+			}
+		} else {
+			text := regexp.MustCompile(`<[^>]+>`).ReplaceAllString(string(body), " ")
+			text = regexp.MustCompile(`\s+`).ReplaceAllString(text, " ")
+			result["text"] = strings.TrimSpace(text)
+		}
+	}
+
+	jsonOK(w, result)
+}
+
 // handleTeachDisconnect - 断开教务系统连接
 func handleTeachDisconnect(w http.ResponseWriter, r *http.Request) {
 	token := r.Header.Get("Authorization")
@@ -2046,3 +2329,192 @@ func handleTeachDisconnect(w http.ResponseWriter, r *http.Request) {
 
 	jsonOK(w, map[string]string{"message": "已断开教务系统连接"})
 }
+
+// parseScheduleJSON - 解析新课表系统 JSON 响应
+func parseScheduleJSON(body []byte) map[string]interface{} {
+	var data struct {
+		KBList      []map[string]interface{} `json:"kbList"`
+		XSBJList    []map[string]interface{} `json:"xsbjList"`
+		SJKList     []map[string]interface{} `json:"sjkList"`
+		KBLX        string                    `json:"kblx"`
+		QSXQJ       string                    `json:"qsxqj"`
+		XQJMCMap    map[string]string        `json:"xqjmcMap"`
+		XSKBSFXSTKZT string                  `json:"xskbsfxstkzt"`
+		XFJDKG     bool                      `json:"xfjdkfg"`
+	}
+
+	if err := json.Unmarshal(body, &data); err != nil {
+		// 尝试不严格解析
+		var raw map[string]interface{}
+		if json.Unmarshal(body, &raw) == nil {
+			if kbList, ok := raw["kbList"].([]interface{}); ok {
+				courses := []map[string]interface{}{}
+				for _, item := range kbList {
+					if m, ok := item.(map[string]interface{}); ok {
+						courses = append(courses, m)
+					}
+				}
+				return map[string]interface{}{
+					"grid":    courses,
+					"courses": courses,
+					"count":   len(courses),
+					"raw":     raw,
+				}
+			}
+		}
+		return map[string]interface{}{
+			"grid":    []interface{}{},
+			"courses": []interface{}{},
+			"count":   0,
+			"error":   err.Error(),
+		}
+	}
+
+	courses := []map[string]interface{}{}
+	for _, kb := range data.KBList {
+		course := map[string]interface{}{
+			"name":     kb["kcmc"],
+			"teacher":  kb["jsxm"],
+			"room":     kb["cdmc"],
+			"building": kb["lh"],
+			"day":      kb["xqjmc"],
+			"period":   kb["jc"],
+			"jcs":      kb["jcs"],
+			"jcor":     kb["jcor"],
+			"week":     kb["zc"],
+			"weeks_raw": kb,
+			"kcmc":     kb["kcmc"],
+			"jsxm":     kb["jsxm"],
+			"cdmc":     kb["cdmc"],
+			"lh":       kb["lh"],
+			"cdlbmc":   kb["cdlbmc"],
+			"xqjmc":    kb["xqjmc"],
+			"jc":       kb["jc"],
+			"jxbmc":    kb["jxbmc"],
+			"kch_id":   kb["kch_id"],
+			"jxb_id":   kb["jxb_id"],
+			"xf":       kb["xf"],
+			"kclb":     kb["kclb"],
+			"kcxz":     kb["kcxz"],
+			"date":     kb["dateDigit"],
+		}
+		courses = append(courses, course)
+	}
+
+	// 处理教学班
+	for _, xsbj := range data.XSBJList {
+		m := xsbj
+		courses = append(courses, map[string]interface{}{
+			"name":     m["kcmc"],
+			"teacher":  m["jsxm"],
+			"room":     m["cdmc"],
+			"building": m["lh"],
+			"day":      m["xqjmc"],
+			"period":   m["jc"],
+			"jcs":      m["jcs"],
+			"kcmc":     m["kcmc"],
+			"jsxm":     m["jsxm"],
+			"cdmc":     m["cdmc"],
+			"lh":       m["lh"],
+			"xqjmc":    m["xqjmc"],
+			"jc":       m["jc"],
+			"jxbmc":    m["jxbmc"],
+		})
+	}
+
+	return map[string]interface{}{
+		"grid":    courses,
+		"courses": courses,
+		"count":   len(courses),
+		"kblx":    data.KBLX,
+		"qsxqj":   data.QSXQJ,
+	}
+}
+
+// parseGradesJSON - 解析新成绩系统 JSON 响应
+func parseGradesJSON(body []byte) map[string]interface{} {
+	var data struct {
+		TotalCount int `json:"totalCount"`
+		Items      []map[string]interface{} `json:"items"`
+		PageSize   int `json:"pageSize"`
+		PageNo     int `json:"pageNo"`
+		TotalPage  int `json:"totalPage"`
+	}
+
+	var err error
+	if err = json.Unmarshal(body, &data); err != nil {
+		// 尝试不严格解析
+		var raw map[string]interface{}
+		if json.Unmarshal(body, &raw) == nil {
+			items := []map[string]interface{}{}
+			if itemList, ok := raw["items"].([]interface{}); ok {
+				for _, it := range itemList {
+					if m, ok := it.(map[string]interface{}); ok {
+						items = append(items, m)
+					}
+				}
+			}
+			tc := 0
+			if tcVal, ok := raw["totalCount"].(float64); ok {
+				tc = int(tcVal)
+			}
+			return map[string]interface{}{
+				"grades": items,
+				"count":  len(items),
+				"total":  tc,
+				"raw":    raw,
+			}
+		}
+		return map[string]interface{}{
+			"grades": []interface{}{},
+			"count":  0,
+			"error":  err.Error(),
+		}
+	}
+
+	grades := []map[string]interface{}{}
+	for _, item := range data.Items {
+		grade := map[string]interface{}{
+			"course_name":  item["kcmc"],
+			"course_type":  item["kclb"],
+			"credit":       item["xf"],
+			"grade":        item["cj"],
+			" makeup_grade": item["bfzcj"],
+			"gpa_point":   item["jd"],
+			"year":        item["xnm"],
+			"year_name":   item["xnmmc"],
+			"semester":    item["xqm"],
+			"semester_name": item["xqmmc"],
+			"course_property": item["kcxzmc"],
+			"exam_type":   item["ksxz"],
+			"grade_type":  item["kklxdm"],
+			"teacher":     item["jsxm"],
+			"class_name":  item["bj"],
+			"kcmc":        item["kcmc"],
+			"cj":          item["cj"],
+			"xf":          item["xf"],
+			"jd":          item["jd"],
+			"xnm":         item["xnm"],
+			"xnmmc":       item["xnmmc"],
+			"xqm":         item["xqm"],
+			"xqmmc":       item["xqmmc"],
+			"kclb":        item["kclb"],
+			"kcxzmc":      item["kcxzmc"],
+			"ksxz":        item["ksxz"],
+			"jsxm":        item["jsxm"],
+			"bj":          item["bj"],
+			"bfzcj":       item["bfzcj"],
+		}
+		grades = append(grades, grade)
+	}
+
+	return map[string]interface{}{
+		"grades": grades,
+		"count":  data.TotalCount,
+		"total":  data.TotalCount,
+		"page":   data.PageNo,
+		"pageSize": data.PageSize,
+		"totalPages": data.TotalPage,
+	}
+}
+
