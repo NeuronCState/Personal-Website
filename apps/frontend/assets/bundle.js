@@ -9353,9 +9353,19 @@ window.NeuronGPUBridge = (() => {
 
 // ── Auto-init after DOM ready ──
 (function _autoInit() {
-    const go = () => NeuronGPUBridge.init().catch(e => {
-        console.warn('[NeuronGPU] Auto-init error:', e);
-    });
+    const go = () => {
+        // Wait for NeuronWebGLRenderer to be defined (comes later in bundle)
+        const tryInit = () => {
+            if (window.NeuronGPUBridge && window.NeuronWebGLRenderer) {
+                NeuronGPUBridge.init().catch(e => {
+                    console.warn('[NeuronGPU] Auto-init error:', e);
+                });
+            } else {
+                setTimeout(tryInit, 10);
+            }
+        };
+        tryInit();
+    };
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', go);
     } else {
