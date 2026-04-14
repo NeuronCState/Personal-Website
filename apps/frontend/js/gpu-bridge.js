@@ -188,15 +188,15 @@ window.NeuronGPUBridge = (() => {
     // ── Initialisation ─────────────────────────────────────────
 
     async function init() {
-        // Tier 1: WebGPU
-        if (await tryWebGPU()) {
+        // Tier 1: WebGL (default — most compatible)
+        if (tryWebGL()) {
             hideCSSBlobs();
             finishInit();
             return true;
         }
 
-        // Tier 2: WebGL
-        if (tryWebGL()) {
+        // Tier 2: WebGPU (best quality, try next)
+        if (await tryWebGPU()) {
             hideCSSBlobs();
             finishInit();
             return true;

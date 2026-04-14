@@ -164,16 +164,19 @@
       console.log("[NeuronGPU] Static mode \u2014 no GPU animation, blobs frozen");
     }
     async function init() {
-      if (await tryWebGPU()) {
-        hideCSSBlobs();
-        finishInit();
-        return true;
-      }
+      // Try WebGL first (default)
       if (tryWebGL()) {
         hideCSSBlobs();
         finishInit();
         return true;
       }
+      // Then try WebGPU
+      if (await tryWebGPU()) {
+        hideCSSBlobs();
+        finishInit();
+        return true;
+      }
+      // Fall back to static
       activateStatic();
       return false;
     }
