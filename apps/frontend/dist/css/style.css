@@ -1,0 +1,71 @@
+/* =============================================
+   STYLE.CSS — Base & Global Overrides
+   Liquid Glass Design System — Warm Palette
+   ============================================= */
+
+:root {
+    --transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.3s, background 0.3s;
+    --shadow-sm: 0 1px 2px rgba(120, 80, 50, 0.04);
+    --shadow-md: var(--glass-shadow, 0 2px 12px rgba(120, 80, 50, 0.06));
+    --shadow-lg: var(--glass-shadow-lg, 0 4px 24px rgba(120, 80, 50, 0.08));
+}
+
+/* Selection */
+::selection {
+    background: var(--accent-light);
+    color: var(--accent);
+}
+
+/* Scrollbar — elegant glass style */
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+    margin: 4px 0;
+}
+
+::-webkit-scrollbar-thumb {
+    background: rgba(168, 158, 150, 0.35);
+    border-radius: 100px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: rgba(168, 158, 150, 0.6);
+}
+
+::-webkit-scrollbar-corner {
+    background: transparent;
+}
+
+/* Firefox scrollbar */
+html {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(168, 158, 150, 0.35) transparent;
+}
+
+/* Focus ring */
+:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 6px;
+}
+
+/* Links */
+a {
+    color: var(--accent);
+    text-decoration: none;
+    transition: color 0.3s;
+}
+
+a:hover {
+    color: var(--accent-hover);
+}
+
+/* Images */
+img {
+    max-width: 100%;
+    height: auto;
+}

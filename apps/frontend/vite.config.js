@@ -5,15 +5,15 @@ import { resolve } from 'path'
 // Input: index.html from source dir
 // Output: dist/ directory
 export default defineConfig({
-  root: '/Users/zhangxuanning/Desktop/Personal-Website-main/frontend',
+  root: '/Users/zhangxuanning/Desktop/Personal-Website-Restored/apps/frontend',
   base: './',
-  publicDir: resolve('/Users/zhangxuanning/Desktop/Personal-Website-main/frontend'),
+  publicDir: resolve('/Users/zhangxuanning/Desktop/Personal-Website-Restored/apps/frontend'),
   build: {
     outDir: '/Users/zhangxuanning/Desktop/Personal-Website-Restored/apps/frontend/dist',
     emptyOutDir: true,
     // Tell Vite the entry point is index.html
     rollupOptions: {
-      input: resolve('/Users/zhangxuanning/Desktop/Personal-Website-main/frontend/index.html'),
+      input: resolve('/Users/zhangxuanning/Desktop/Personal-Website-Restored/apps/frontend/index.html'),
       output: {
         assetFileNames: 'assets/[name]-[hash][extname]',
         chunkFileNames: 'assets/[name]-[hash].js',

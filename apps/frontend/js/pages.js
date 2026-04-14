@@ -841,12 +841,14 @@ window.addEventListener('click', (e) => {
 // 登录/注册 Tab 切换
 // ========================================
 
-function switchAuthTab(tab) {
+function switchAuthTab(tab, evt) {
     // 更新 Tab 按钮状态
     const tabBtns = document.querySelectorAll('.tab-btn');
     tabBtns.forEach(btn => btn.classList.remove('active'));
     
-    event.currentTarget.classList.add('active');
+    // 高亮当前按钮
+    const target = evt ? evt.currentTarget : tabBtns[tab === 'register' ? 1 : 0];
+    if (target) target.classList.add('active');
 
     // 隐藏所有表单
     const authForms = document.querySelectorAll('.auth-form');

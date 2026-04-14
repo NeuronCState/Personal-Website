@@ -172,6 +172,15 @@ func (v *WebVPNLogin) Login(username, password string) (bool, *WebVPNSession, st
 		for _, c := range v.client.Jar.Cookies(u) {
 			cookieMap[c.Name] = c.Value
 		}
+		log.Printf("[WebVPN] Cookies on webvpn.synu.edu.cn: %v", cookieMap)
+		
+		// Also check subdomain
+		u2, _ := url.Parse("https://jwxt.webvpn.synu.edu.cn")
+		for _, c := range v.client.Jar.Cookies(u2) {
+			cookieMap[c.Name] = c.Value
+			log.Printf("[WebVPN] Subdomain cookie: %s=%s", c.Name, c.Value[:50])
+		}
+		
 		if _, ok := cookieMap["_webvpn_key"]; ok {
 			log.Println("[WebVPN] ✅ 登录成功")
 			return true, &WebVPNSession{Client: v.client, Cookies: cookieMap}, ""

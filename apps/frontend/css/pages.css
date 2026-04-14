@@ -1464,6 +1464,8 @@ body.dark-theme .blog-card:hover {
     display: flex;
     gap: 0.5rem;
     flex-wrap: wrap;
+    position: relative;
+    z-index: 10;
 }
 
 .toolbar-btn {
@@ -5336,3 +5338,108 @@ body.swiping-active * {
 
 .android-download-desc{margin:.6rem 0 0;line-height:1.72;color:var(--text-secondary);font-size:.92rem}
 
+
+/* ================================================
+   教务系统 6 分类菜单
+   ================================================ */
+
+/* 分类按钮行 */
+.teach-categories {
+    display: flex;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+    flex: 1;
+}
+
+/* 分类按钮容器（相对定位，用于下拉） */
+.cat-btn-wrap {
+    position: relative;
+}
+
+/* 分类图标按钮 */
+.cat-btn {
+    padding: 0.5rem 0.65rem !important;
+    min-width: unset !important;
+}
+.cat-btn svg.sf-icon {
+    width: 20px;
+    height: 20px;
+    display: block;
+}
+.cat-btn.active {
+    border-color: var(--accent) !important;
+    background: var(--accent-light) !important;
+    color: var(--accent) !important;
+}
+
+/* 下拉菜单 */
+.cat-dropdown {
+    display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 50%;
+    transform: translateX(-50%);
+    min-width: 140px;
+    background: var(--bg-glass-thick);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    box-shadow: var(--glass-shadow-lg);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    z-index: 1000;
+    overflow: hidden;
+    flex-direction: column;
+}
+.cat-dropdown.open {
+    display: flex;
+}
+
+/* 下拉项 */
+.cat-item {
+    display: block;
+    width: 100%;
+    padding: 0.55rem 0.9rem;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid color-mix(in srgb, var(--border-color) 50%, transparent);
+    color: var(--text-primary);
+    font-size: 0.85rem;
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+}
+.cat-item:last-child {
+    border-bottom: none;
+}
+.cat-item:hover {
+    background: var(--accent-light);
+    color: var(--accent);
+}
+.cat-item:active {
+    opacity: 0.7;
+}
+
+/* 点击空白关闭下拉 */
+.cat-dropdown.open::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+}
+
+/* 移动端适配 */
+@media (max-width: 480px) {
+    .teach-categories {
+        gap: 0.3rem;
+    }
+    .cat-dropdown {
+        left: 0;
+        right: auto;
+        transform: none;
+        min-width: 160px;
+    }
+    .cat-btn {
+        padding: 0.45rem 0.55rem !important;
+    }
+}

@@ -1037,25 +1037,40 @@ function _hideTeachResult(resultDiv) {
     }
 }
 
+window.togglePw=function togglePw(id,btn){const i=document.getElementById(id);if(!i)return;i.type=i.type==='password'?'text':'password';btn.classList.toggle('show-pw',i.type==='text')}
+function showTeachCategory(categoryId) {
+    document.querySelectorAll('.teach-dropdown').forEach(function(d) { d.classList.remove('open'); });
+    document.querySelectorAll('.teach-tab').forEach(function(b) { b.classList.remove('active'); });
+    var dd = document.getElementById('dd-' + categoryId);
+    var btn = document.getElementById('cat-' + categoryId);
+    if (dd && btn) {
+        dd.classList.add('open');
+        btn.classList.add('active');
+    }
+    var closeHandler = function(e) {
+        if (!e.target.closest('.tab-unit') && !e.target.closest('.teach-dropdown')) {
+            document.querySelectorAll('.teach-dropdown').forEach(function(d) { d.classList.remove('open'); });
+            document.querySelectorAll('.teach-tab').forEach(function(b) { b.classList.remove('active'); });
+            document.removeEventListener('click', closeHandler);
+        }
+    };
+    setTimeout(function() { document.addEventListener('click', closeHandler); }, 0);
+}
+window.showTeachCategory = showTeachCategory;
+
 function selectOperation(operation) {
-    // 如果已连接，执行操作
+    document.querySelectorAll('.teach-tab').forEach(function(b) { b.classList.remove('active'); });
+    document.querySelectorAll('.teach-dropdown').forEach(function(d) { d.classList.remove('open'); });
     if (teachSessionActive) {
-        // 高亮当前按钮
-        document.querySelectorAll('.toolbar-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.toolbar-btn').forEach(function(b) { b.classList.remove('active'); });
         if (event && event.currentTarget) event.currentTarget.classList.add('active');
         executeTeachOperation(operation);
         return;
     }
-    
-    // 未连接时提示
-    const resultDiv = document.getElementById('teach-result');
-    const content = document.getElementById('result-content');
+    var resultDiv = document.getElementById('teach-result');
+    var content = document.getElementById('result-content');
     hidePlaceholder();
-    content.innerHTML = `
-        <div class="query-error">
-            <p>请先填写登录信息并点击「连接」按钮</p>
-        </div>
-    `;
+    content.innerHTML = '<div class="query-error"><p>请先填写登录信息并点击「连接」按钮</p></div>';
     _showTeachResult(resultDiv);
 }
 window.selectOperation = selectOperation;
@@ -1417,10 +1432,30 @@ async function executeTeachOperation(operation) {
     const content = document.getElementById('result-content');
     
     const opNames = {
-        'schedule': '课表',
-        'grades': '成绩',
-        'courses': '选课',
-        'evaluation': '评定'
+        'schedule': '个人课表',
+        'grades': '成绩查询',
+        'exams': '考试信息',
+        'academic_status': '学业情况',
+        'academic_warning': '学籍预警',
+        'graduation_check': '毕业审核',
+        'electives': '自主选课',
+        'student_transfer': '异动申请',
+        'retake_register': '重修报名',
+        'projects': '教学项目报名',
+        'grade_cancel': '成绩作废申请',
+        'grad_retake': '毕业补考',
+        'course_replace': '课程替代申请',
+        'credit_recognize': '学分认定',
+        'evaluations': '学生评价',
+        'process_eval': '过程评价',
+        'survey': '问卷调查',
+        'feedback': '教学信息反馈',
+        'topic_select': '学生选题',
+        'topic_apply': '课题申报',
+        'thesis_check': '论文查重',
+        'defense_info': '答辩信息',
+        'info': '个人信息',
+        'info_maintain': '信息维护'
     };
 
     hidePlaceholder();

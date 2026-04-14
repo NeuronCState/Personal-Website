@@ -620,11 +620,21 @@ body{overflow:visible!important;overflow-y:auto!important;overflow-x:hidden!impo
                                     </div>
                                     <div class="teach-field">
                                         <label for="webvpn-password">WebVPN密码</label>
-                                        <input type="password" id="webvpn-password" placeholder="WebVPN密码" required="">
+                                        <div class="pw-wrap">
+                                            <input type="password" id="webvpn-password" placeholder="WebVPN密码" required="">
+                                            <button type="button" class="pw-toggle" onclick="togglePw('webvpn-password',this)" aria-label="显示密码">
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/><line x1="1" y1="1" x2="23" y2="23" class="eye-slash"/></svg>
+                                            </button>
+                                        </div>
                                     </div>
                                     <div class="teach-field">
                                         <label for="teach-password">教务密码</label>
-                                        <input type="password" id="teach-password" placeholder="教务系统密码" required="">
+                                        <div class="pw-wrap">
+                                            <input type="password" id="teach-password" placeholder="教务系统密码" required="">
+                                            <button type="button" class="pw-toggle" onclick="togglePw('teach-password',this)" aria-label="显示密码">
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/><line x1="1" y1="1" x2="23" y2="23" class="eye-slash"/></svg>
+                                            </button>
+                                        </div>
                                     </div>
                                     <div class="teach-field teach-field-btn">
                                         <button type="submit" class="teach-connect-btn">连接</button>
@@ -650,25 +660,108 @@ body{overflow:visible!important;overflow-y:auto!important;overflow-x:hidden!impo
                         </div>
                     </div>
 
-                    <div class="teach-toolbar mo" style="translate: none; rotate: none; scale: none; transform: translate(0px, -18px); opacity: 0; will-change: transform, opacity;" data-revealed="true">
-                        <button class="toolbar-btn glass-tile" onclick="selectOperation('schedule')" title="查询本学期课表">
-                            <span class="toolbar-label">课表</span>
-                        </button>
-                        <button class="toolbar-btn glass-tile" onclick="selectOperation('grades')" title="查询历史成绩">
-                            <span class="toolbar-label">成绩</span>
-                        </button>
-                        <button class="toolbar-btn glass-tile" onclick="selectOperation('courses')" title="快速选课">
-                            <span class="toolbar-label">选课</span>
-                        </button>
-                        <button class="toolbar-btn glass-tile" onclick="selectOperation('evaluation')" title="教学评定">
-                            <span class="toolbar-label">评定</span>
-                        </button>
-                        <div class="peak-mode-wrapper">
-                            <span class="peak-mode-label">高峰模式</span>
-                            <button class="peak-toggle" id="peak-toggle" onclick="togglePeakMode()" title="高峰模式：已关闭" aria-label="切换高峰模式" style="animation-play-state: paused;">
-                                <span class="peak-toggle-slider"></span>
-                            </button>
-                            <span class="peak-mode-warning"><svg class="sf-icon"><use href="#ic-warning"></use></svg> 非教务网站繁忙时禁止使用</span>
+                    <div class="teach-toolbar mo" id="teach-toolbar" style="translate: none; rotate: none; scale: none; transform: translate(0px, -18px); opacity: 0; will-change: transform, opacity;" data-revealed="true">
+                        <div class="teach-tab-row">
+                            <div class="tab-unit" id="unit-academic">
+                                <button class="teach-tab glass-tile" onclick="showTeachCategory('academic')" id="cat-academic">
+                                    <svg class="tab-icon"><use href="#ic-calendar"></use></svg>
+                                    <span class="tab-label">学业</span>
+                                </button>
+                                <div class="teach-dropdown" id="dd-academic">
+                                    <div class="dropdown-inner">
+                                        <div class="dropdown-section-title">学业</div>
+                                        <button class="dropdown-item" onclick="selectOperation('schedule')"><svg class="dd-icon"><use href="#ic-calendar"></use></svg>个人课表</button>
+                                        <button class="dropdown-item" onclick="selectOperation('grades')"><svg class="dd-icon"><use href="#ic-doc"></use></svg>成绩查询</button>
+                                        <button class="dropdown-item" onclick="selectOperation('exams')"><svg class="dd-icon"><use href="#ic-doc"></use></svg>考试信息</button>
+                                        <button class="dropdown-item" onclick="selectOperation('academic_status')"><svg class="dd-icon"><use href="#ic-person"></use></svg>学业情况</button>
+                                        <button class="dropdown-item" onclick="selectOperation('academic_warning')"><svg class="dd-icon"><use href="#ic-person"></use></svg>学籍预警</button>
+                                        <button class="dropdown-item" onclick="selectOperation('graduation_check')"><svg class="dd-icon"><use href="#ic-checkmark"></use></svg>毕业审核</button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="tab-unit" id="unit-elective">
+                                <button class="teach-tab glass-tile" onclick="showTeachCategory('elective')" id="cat-elective">
+                                    <svg class="tab-icon"><use href="#ic-bolt"></use></svg>
+                                    <span class="tab-label">选课</span>
+                                </button>
+                                <div class="teach-dropdown" id="dd-elective">
+                                    <div class="dropdown-inner">
+                                        <div class="dropdown-section-title">选课</div>
+                                        <button class="dropdown-item" onclick="selectOperation('schedule')"><svg class="dd-icon"><use href="#ic-calendar"></use></svg>个人课表</button>
+                                        <button class="dropdown-item" onclick="selectOperation('electives')"><svg class="dd-icon"><use href="#ic-bolt"></use></svg>自主选课</button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="tab-unit" id="unit-application">
+                                <button class="teach-tab glass-tile" onclick="showTeachCategory('application')" id="cat-application">
+                                    <svg class="tab-icon"><use href="#ic-doc"></use></svg>
+                                    <span class="tab-label">报名</span>
+                                </button>
+                                <div class="teach-dropdown" id="dd-application">
+                                    <div class="dropdown-inner">
+                                        <div class="dropdown-section-title">报名</div>
+                                        <button class="dropdown-item" onclick="selectOperation('student_transfer')"><svg class="dd-icon"><use href="#ic-doc"></use></svg>异动申请</button>
+                                        <button class="dropdown-item" onclick="selectOperation('retake_register')"><svg class="dd-icon"><use href="#ic-doc"></use></svg>重修报名</button>
+                                        <button class="dropdown-item" onclick="selectOperation('projects')"><svg class="dd-icon"><use href="#ic-doc"></use></svg>教学项目报名</button>
+                                        <button class="dropdown-item" onclick="selectOperation('grade_cancel')"><svg class="dd-icon"><use href="#ic-doc"></use></svg>成绩作废申请</button>
+                                        <button class="dropdown-item" onclick="selectOperation('grad_retake')"><svg class="dd-icon"><use href="#ic-doc"></use></svg>毕业补考</button>
+                                        <button class="dropdown-item" onclick="selectOperation('course_replace')"><svg class="dd-icon"><use href="#ic-doc"></use></svg>课程替代申请</button>
+                                        <button class="dropdown-item" onclick="selectOperation('credit_recognize')"><svg class="dd-icon"><use href="#ic-doc"></use></svg>学分认定</button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="tab-unit" id="unit-evaluation">
+                                <button class="teach-tab glass-tile" onclick="showTeachCategory('evaluation')" id="cat-evaluation">
+                                    <svg class="tab-icon"><use href="#ic-checkmark"></use></svg>
+                                    <span class="tab-label">评价</span>
+                                </button>
+                                <div class="teach-dropdown" id="dd-evaluation">
+                                    <div class="dropdown-inner">
+                                        <div class="dropdown-section-title">评价</div>
+                                        <button class="dropdown-item" onclick="selectOperation('evaluations')"><svg class="dd-icon"><use href="#ic-checkmark"></use></svg>学生评价</button>
+                                        <button class="dropdown-item" onclick="selectOperation('process_eval')"><svg class="dd-icon"><use href="#ic-checkmark"></use></svg>过程评价</button>
+                                        <button class="dropdown-item" onclick="selectOperation('survey')"><svg class="dd-icon"><use href="#ic-checkmark"></use></svg>问卷调查</button>
+                                        <button class="dropdown-item" onclick="selectOperation('feedback')"><svg class="dd-icon"><use href="#ic-checkmark"></use></svg>教学信息反馈</button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="tab-unit" id="unit-graduation">
+                                <button class="teach-tab glass-tile" onclick="showTeachCategory('graduation')" id="cat-graduation">
+                                    <svg class="tab-icon"><use href="#ic-tree"></use></svg>
+                                    <span class="tab-label">毕业设计</span>
+                                </button>
+                                <div class="teach-dropdown" id="dd-graduation">
+                                    <div class="dropdown-inner">
+                                        <div class="dropdown-section-title">毕业设计</div>
+                                        <button class="dropdown-item" onclick="selectOperation('topic_select')"><svg class="dd-icon"><use href="#ic-tree"></use></svg>学生选题</button>
+                                        <button class="dropdown-item" onclick="selectOperation('topic_apply')"><svg class="dd-icon"><use href="#ic-tree"></use></svg>课题申报</button>
+                                        <button class="dropdown-item" onclick="selectOperation('thesis_check')"><svg class="dd-icon"><use href="#ic-tree"></use></svg>论文查重</button>
+                                        <button class="dropdown-item" onclick="selectOperation('defense_info')"><svg class="dd-icon"><use href="#ic-tree"></use></svg>答辩信息</button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="tab-unit" id="unit-personal">
+                                <button class="teach-tab glass-tile" onclick="showTeachCategory('personal')" id="cat-personal">
+                                    <svg class="tab-icon"><use href="#ic-person"></use></svg>
+                                    <span class="tab-label">个人</span>
+                                </button>
+                                <div class="teach-dropdown" id="dd-personal">
+                                    <div class="dropdown-inner">
+                                        <div class="dropdown-section-title">个人</div>
+                                        <button class="dropdown-item" onclick="selectOperation('info')"><svg class="dd-icon"><use href="#ic-person"></use></svg>个人信息</button>
+                                        <button class="dropdown-item" onclick="selectOperation('info_maintain')"><svg class="dd-icon"><use href="#ic-person"></use></svg>信息维护</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="peak-mode-row">
+                            <div class="peak-mode-wrapper">
+                                <span class="peak-mode-label">高峰模式</span>
+                                <button class="peak-toggle" id="peak-toggle" onclick="togglePeakMode()" title="高峰模式：已关闭" aria-label="切换高峰模式" style="animation-play-state: paused;">
+                                    <span class="peak-toggle-slider"></span>
+                                </button>
+                                <span class="peak-mode-warning"><svg class="sf-icon"><use href="#ic-warning"></use></svg> 非教务网站繁忙时禁止使用</span>
+                            </div>
                         </div>
                     </div><div id="teach-result" class="teach-result-panel glass-tile" style="display: none;">
                         <div id="result-content"></div>
