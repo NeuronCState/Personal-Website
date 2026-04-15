@@ -2980,19 +2980,25 @@ function yibanAutoJoinInIframe(iframe, inviteCode) {
             setGaugeIfChanged('gauge-disk', disk);
 
             // GPU — 若后端返回了真实数据则展示，否则仅显示名称
+            // 注：HTML 第4个仪表环 id="gauge-power" 用于显示 GPU 利用率（百分比）
             const gpuPct = d.gpu_pct;
             if (gpuPct !== null && gpuPct !== undefined) {
-                setGaugeIfChanged('gauge-gpu', Math.round(gpuPct));
-                _setGaugeCounter('gauge-gpu-val', Math.round(gpuPct));
+                setGaugeIfChanged('gauge-power', Math.round(gpuPct));
+                _setGaugeCounter('gauge-power-val', Math.round(gpuPct));
                 const gpuMemInfo = (d.gpu_mem_used_fmt && d.gpu_mem_total_fmt)
                     ? `${d.gpu_mem_used_fmt} / ${d.gpu_mem_total_fmt}`
                     : (d.gpu_name || 'GPU');
-                setTextIfChanged('gauge-gpu-sub', gpuMemInfo);
+                setTextIfChanged('gauge-power-sub', gpuMemInfo);
             } else {
                 // 没有利用率数据，但可能有 GPU 名称
-                setGaugeIfChanged('gauge-gpu', 0);
-                _setGaugeCounter('gauge-gpu-val', '--');
-                setTextIfChanged('gauge-gpu-sub', d.gpu_name || '不可用');
+                setGaugeIfChanged('gauge-power', 0);
+                _setGaugeCounter('gauge-power-val', '--');
+                const gpuName = d.gpu_name;
+                if (gpuName) {
+                    setTextIfChanged('gauge-power-sub', gpuName);
+                } else {
+                    setTextIfChanged('gauge-power-sub', '无可用GPU');
+                }
             }
 
             // Gauge value counters — use CSS @property animation if available
@@ -3014,17 +3020,15 @@ function yibanAutoJoinInIframe(iframe, inviteCode) {
             pushSparkValue(d.net_down_speed || 0);
             drawSparkline();
 
-            // Temperature
-            const cpuTemp = d.cpu_temp;
-            if (cpuTemp !== null && cpuTemp !== undefined) {
-                setTextIfChanged('temp-cpu', cpuTemp + '°C');
-                const cpuBar = document.getElementById('temp-cpu-bar');
-                if (cpuBar) cpuBar.style.width = Math.min(cpuTemp, 100) + '%';
+            // Temperature (SOC — from nvidia-smi GPU temperature, falls back to N/A)
+            const socTemp = d.cpu_temp;
+            if (socTemp !== null && socTemp !== undefined) {
+                setTextIfChanged('temp-soc', socTemp + '°C');
+                const socBar = document.getElementById('temp-soc-bar');
+                if (socBar) socBar.style.width = Math.min(socTemp, 100) + '%';
             } else {
-                setTextIfChanged('temp-cpu', 'N/A');
+                setTextIfChanged('temp-soc', 'N/A');
             }
-            // SSD temp not commonly available via psutil
-            setTextIfChanged('temp-ssd', 'N/A');
 
             // Process list — diff: 仅在列表变化时才重写 DOM
             const procBody = document.getElementById('process-list-body');
