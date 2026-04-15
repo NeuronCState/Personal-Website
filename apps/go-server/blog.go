@@ -140,6 +140,11 @@ func handleGetPosts(w http.ResponseWriter, r *http.Request) {
 		where += " AND category = ?"
 		args = append(args, category)
 	}
+	// 搜索支持：模糊搜索 content 和 author_name 字段
+	if searchQ := q.Get("q"); searchQ != "" {
+		where += " AND (content LIKE ? OR author_name LIKE ?)"
+		args = append(args, "%"+searchQ+"%", "%"+searchQ+"%")
+	}
 
 	var total int
 	DB.QueryRow("SELECT COUNT(*) FROM posts WHERE "+where, args...).Scan(&total)

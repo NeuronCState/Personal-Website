@@ -3383,7 +3383,99 @@ class CampusWall {
         this._initCustomSelect();
         this._preloadPreviews();
         this._initFab();
+        this._initSearch();
         this._startAutoRefresh();  // 启动自动刷新
+    }
+
+    /* ═══════════════════════════════════════════
+       校园墙搜索
+       ═══════════════════════════════════════════ */
+    _initSearch() {
+        const input = document.getElementById('wall-search-input');
+        const clearBtn = document.getElementById('wall-search-clear');
+        if (!input) return;
+
+        let debounceTimer = null;
+        input.addEventListener('input', () => {
+            clearBtn.style.display = input.value ? 'flex' : 'none';
+            clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(() => this._doSearch(input.value.trim()), 300);
+        });
+        input.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                clearTimeout(debounceTimer);
+                this._doSearch(input.value.trim());
+            }
+            if (e.key === 'Escape') {
+                input.value = '';
+                clearBtn.style.display = 'none';
+                this._clearSearch();
+            }
+        });
+        if (clearBtn) {
+            clearBtn.addEventListener('click', () => {
+                input.value = '';
+                clearBtn.style.display = 'none';
+                input.focus();
+                this._clearSearch();
+            });
+        }
+    }
+
+    async _doSearch(query) {
+        if (!query) { this._clearSearch(); return; }
+        // 显示搜索中状态
+        const grid = document.querySelector('.wall-grid');
+        if (grid) grid.innerHTML = '<div style="text-align:center;color:var(--text-tertiary);padding:2rem;">搜索中…</div>';
+        try {
+            const { ok, data } = await this._request(`/posts?q=${encodeURIComponent(query)}&per_page=50`);
+            if (!ok) return;
+            const posts = data.posts || [];
+            this._renderSearchResults(posts, query);
+        } catch (e) {
+            console.warn('[CampusWall] search failed:', e);
+        }
+    }
+
+    _renderSearchResults(posts, query) {
+        const grid = document.querySelector('.wall-grid');
+        if (!grid) return;
+        if (posts.length === 0) {
+            grid.innerHTML = `<div style="text-align:center;color:var(--text-tertiary);padding:2rem;">未找到与「${_escHtml(query)}」相关的动态</div>`;
+            return;
+        }
+        const html = posts.map(p => this._tileHTML(p)).join('');
+        grid.innerHTML = html;
+        // 绑定新渲染的 tile 点击
+        grid.querySelectorAll('.wall-tile').forEach(tile => {
+            tile.addEventListener('click', () => {
+                const cat = tile.dataset.category;
+                if (cat) this.expandTile(cat);
+            });
+        });
+        this._toast(`找到 ${posts.length} 条相关动态`, 'info');
+    }
+
+    _clearSearch() {
+        // 恢复原始分类视图
+        const grid = document.querySelector('.wall-grid');
+        if (!grid || !this.categories) return;
+        grid.innerHTML = Object.entries(this.categories).map(([key, cat]) =>
+            `<div class="wall-tile glass-tile" data-category="${key}" style="cursor:pointer;">
+                <div class="tile-icon">${cat.icon}</div>
+                <div class="tile-label">${cat.label}</div>
+                <div class="tile-count" id="tile-count-${key}">加载中…</div>
+            </div>`
+        ).join('');
+        // 重新绑定 tile 点击
+        grid.querySelectorAll('.wall-tile').forEach(tile => {
+            tile.addEventListener('click', () => {
+                const cat = tile.dataset.category;
+                if (cat) this.expandTile(cat);
+            });
+        });
+        // 加载各分类统计
+        Object.keys(this.categories).forEach(cat => this._loadCategoryStats(cat));
     }
 
     /* FAB 按钮动画 */
