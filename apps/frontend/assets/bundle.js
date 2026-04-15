@@ -6614,57 +6614,45 @@ window.addEventListener('unhandledrejection', (event) => {
         if (isTransitioning || pageName === currentPageName) return;
         isTransitioning = true;
 
-        try {
-            const currentPage = document.getElementById(`${currentPageName}-page`);
-            const nextPage = document.getElementById(`${pageName}-page`);
+        const currentPage = document.getElementById(`${currentPageName}-page`);
+        const nextPage = document.getElementById(`${pageName}-page`);
+        if (!nextPage) { isTransitioning = false; return; }
 
-            if (!nextPage) {
-                return;
-            }
+        // Phase 1: GPU 背景变形（立即发起，不阻塞）
+        morphBlobsForPage(pageName);
 
-            // Phase 1: Blobs begin morphing immediately (GPU composited)
-            morphBlobsForPage(pageName);
+        // Phase 2: 准备新页面入场状态
+        const { allMo } = getPageElements(nextPage);
+        const dynamicPanels = nextPage.querySelectorAll('.teach-result-panel');
+        const visibleDynamic = [];
+        dynamicPanels.forEach(el => { if (el.style.display !== 'none') visibleDynamic.push(el); });
+        const allAnimatable = [...allMo, ...visibleDynamic];
+        gsap.set(allAnimatable, { opacity: 0, y: 30 });
 
-            // Phase 2: Animated exit → swap → animate in
-            if (currentPage) {
-                // 清除旧页面缓存 — 下次切回时重新扫描（支持动态添加的 .mo 元素）
-                pageElementCache.delete(currentPage);
-                await animatePageOut(currentPage);
-                currentPage.classList.remove('active');
-            }
+        // Phase 3: 立即显示新页面 + 开始入场动画
+        nextPage.classList.add('active');
+        pausePageAnimations(currentPage);
+        resumePageAnimations(nextPage);
+        requestAnimationFrame(() => animatePageIn(nextPage));
 
-            document.documentElement.scrollTop = 0;
-            document.body.scrollTop = 0;
-
-            // ★ 预先隐藏动画元素，避免 nextPage.classList.add('active') 时短暂闪现
-            const { allMo } = getPageElements(nextPage);
-            const dynamicPanels = nextPage.querySelectorAll('.teach-result-panel');
-            const visibleDynamic = [];
-            dynamicPanels.forEach(el => { if (el.style.display !== 'none') visibleDynamic.push(el); });
-            const allAnimatable = [...allMo, ...visibleDynamic];
-            gsap.set(allAnimatable, { opacity: 0, y: 30 });
-
-            nextPage.classList.add('active');
-
-            // Pause CSS animations on old page, resume on new page
-            pausePageAnimations(currentPage);
-            resumePageAnimations(nextPage);
-
-            // Yield one frame — let browser build render tree for new page
-            // before running heavy GSAP animation setup
-            await new Promise(r => requestAnimationFrame(r));
-
-            animatePageIn(nextPage);
-
-            currentPageName = pageName;
-
-            // ★ 触发页面切换后钩子（Monitor 轮询、NAS 加载等）
-            if (typeof window._onPageSwitch === 'function') {
-                window._onPageSwitch(pageName);
-            }
-        } finally {
-            setTimeout(() => { isTransitioning = false; }, 150);
+        // Phase 4: 立即隐藏旧页面 + 出场动画并行（不等待）
+        if (currentPage) {
+            pageElementCache.delete(currentPage);
+            currentPage.classList.remove('active');
+            animatePageOut(currentPage); // 并行执行，不 await
         }
+
+        document.documentElement.scrollTop = 0;
+        document.body.scrollTop = 0;
+
+        currentPageName = pageName;
+
+        if (typeof window._onPageSwitch === 'function') {
+            window._onPageSwitch(pageName);
+        }
+
+        // 缩短锁时间：动画已并行，150ms 足够防抖
+        setTimeout(() => { isTransitioning = false; }, 150);
     };
 
     // Expose current page name and setter for external wrappers (e.g. modern.js VT)
@@ -9353,19 +9341,9 @@ window.NeuronGPUBridge = (() => {
 
 // ── Auto-init after DOM ready ──
 (function _autoInit() {
-    const go = () => {
-        // Wait for NeuronWebGLRenderer to be defined (comes later in bundle)
-        const tryInit = () => {
-            if (window.NeuronGPUBridge && window.NeuronWebGLRenderer) {
-                NeuronGPUBridge.init().catch(e => {
-                    console.warn('[NeuronGPU] Auto-init error:', e);
-                });
-            } else {
-                setTimeout(tryInit, 10);
-            }
-        };
-        tryInit();
-    };
+    const go = () => NeuronGPUBridge.init().catch(e => {
+        console.warn('[NeuronGPU] Auto-init error:', e);
+    });
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', go);
     } else {
