@@ -65,57 +65,67 @@ Personal-Website-Restored/
 
 ### 🔴 严重问题
 
-#### 1. 校园墙搜索 UI 完全失效
-- **位置**: `index.html` line 852 (`wall-search-input`), `bundle.js` 无对应代码
-- **现象**: 搜索框输入无任何响应，清除按钮（`wall-search-clear`）点击无效
-- **根因**: `wall-search-input` 没有 `oninput`/`onkeyup` 事件监听，`wall-search-clear` 没有 `onclick` 处理函数，CampusWall 类也没有搜索相关方法
-- **影响页面**: 校园墙搜索功能完全不可用
-- **修复**: 需要在 bundle.js 的 CampusWall 类中添加搜索输入监听和搜索结果渲染
+#### 1. `openBenchChart` 图表弹窗完全未实现
+- **位置**: `bundle.js` line 8889，`index.html` 中 26 处 `onclick="openBenchChart('...')"` 调用
+- **现象**: 点击基准测试表格任意行，只弹出 Toast "图表功能开发中：xxx"
+- **根因**: `openBenchChart(modelId)` 函数只有一行 Toast，没有任何弹窗 UI 代码
+- **数据性质**: 基准测试数据为纯前端静态 JSON，表格中的模型名称（如 RealESRGAN_x4plus、RIFE 等）是真实模型，但图表展示是占位
+- **影响**: 基准测试页的核心交互（点击查看拟合曲线）完全失效
 
-#### 2. bundle.js 内含重复的 motion.js 代码
-- **位置**: `bundle.js` line 6275-6632 定义了一套 `morphBlobsForPage`, `animatePageIn`, `animatePageOut`, `motionSwitchPage`，之后 `motion.js`（通过 Vite）加载又覆盖一次
-- **影响**: bundle.js 体积增大，但实际运行时以 GSAP 版本为准
-- **说明**: 这是构建流程问题，不影响功能，但说明 bundle.js 不是纯粹的输出产物
+#### 2. 图像后处理 `startProcessing` 为空实现
+- **位置**: `bundle.js` line 8900
+- **现象**: 点击"🚀 开始处理"按钮，只弹出 Toast "处理功能开发中，暂不可用"
+- **根因**: `startProcessing/cancelProcessing/togglePauseProcessing` 三个函数只管理按钮状态，无任何实际图像处理 API 调用
+- **说明**: 这是**设计如此** — 图像后处理需要一个真实 AI 推理后端（非本项目范围），前端是纯界面演示
 
-#### 3. `openBenchChart` 为空实现
-- **位置**: `bundle.js` line 8796，`index.html` 中 20+ 处 `onclick="openBenchChart('...')"`
-- **现状**: 点击基准测试表格行只弹出 Toast 提示"图表功能开发中"
-- **说明**: 基准测试数据为纯前端静态展示，原本就没有真实图表后端，可能是设计如此
+#### 3. Zectrix 设备刷新无真实逻辑
+- **位置**: `bundle.js` line 10059
+- **现象**: 点击"刷新设备"按钮，只有 1 秒 opacity 淡出动画，没有真实 API 调用
+- **说明**: Zectrix 墨水屏控制为本地设备 Demo（`localStorage` 存储），无真实后端
 
 ### 🟡 中等问题
 
-#### 4. Zectrix 设备刷新为占位动画
-- **位置**: `bundle.js` line 10059，`zectrix-refresh-devices` 点击只有 1 秒 opacity 动画
-- **现状**: 没有真实设备列表刷新逻辑
-
-#### 5. CSS 文件 290KB（生产环境未压缩）
+#### 4. CSS 文件 290KB 未优化
 - **位置**: `apps/frontend/assets/main-DT7GsgTc-apple.css` (297155 bytes)
 - **影响**: 移动端首屏加载慢，无 gzip/brotli 预压缩
-- **建议**: 配置 CDN 压缩或进一步 tree-shaking
+- **建议**: 配置 CDN 压缩或进一步 CSS tree-shaking
 
-#### 6. 废弃文件散落
-- `assets/blog.js`, `assets/pages.js`, `assets/main.js`, `assets/modern.js` — 应删除或移至 `src/`
-- `assets/main-CYrBZde_.js`, `assets/main-webarchive.js` — 废弃 webarchive 版本，完全不使用
-- `js/` 整个目录 — legacy 模块，不被加载
+#### 5. bundle.js 内 motion.js 代码重复
+- **位置**: `bundle.js` line 6275-6632 定义了 `morphBlobsForPage`, `animatePageIn`, `animatePageOut`, `motionSwitchPage`，之后 `motion.js`（通过 Vite）加载又覆盖一次
+- **影响**: bundle.js 体积略增大，实际运行时以 GSAP 版本为准
+- **说明**: 构建流程问题，不影响功能
 
-### 🟢 轻微/已修复
+#### 6. 废弃源文件散落
+- `assets/blog.js` (1781行)、`assets/pages.js` (1246行)、`assets/main.js` (448行)、`assets/modern.js` (525行)、`assets/motion.js` (1186行) — Vite 源文件，应移至 `src/` 或删除
+- `assets/main-CYrBZde_.js`、`assets/main-webarchive.js` (各1303行) — 废弃 webarchive 版本，完全不使用
+- `js/` 整个目录 — legacy 模块，不被 index.html 加载
 
-#### 7. `wall-search-clear` 无处理器 — 严重程度: 中
-- 属于问题 #1 的一部分
+### 🟢 轻微/无害
 
-#### 8. `accountControl` stub 残留
-- **位置**: `bundle.js` line 2297
+#### 7. `accountControl` stub 残留 — 无害
+- **位置**: `bundle.js` line 2316
 - **现状**: `console.warn('[stub] accountControl called but not implemented')`
-- **影响**: 无实际调用，可安全忽略或删除
+- **影响**: 搜索全文，**没有任何 onclick 或代码调用它** — 完全死代码，可删除
 
-#### 9. `sc-tab` 今日/本周/设置 标签页 — ✅ 已修复 (3e0e24d)
-- 2026-04-16 已实现完整切换逻辑
+### ✅ 已修复 (确认有效)
 
-#### 10. zectrix 筛选/新建按钮 — ✅ 已修复 (3e0e24d)
+| # | 问题 | 状态 | 提交 |
+|---|------|------|------|
+| 1 | 校园墙搜索 UI | ✅ 已实现 | 1e75402 |
+| 2 | `sc-tab` 今日/本周/设置 | ✅ 已实现 | 3e0e24d |
+| 3 | zectrix 筛选/新建按钮 | ✅ 已实现 | 3e0e24d |
+| 4 | 移动端 nav 300ms 延迟 | ✅ 已修复 | b165cbf |
+| 5 | `schedule-go-teach` 无跳转 | ✅ 已实现 | 3e0e24d |
+| 6 | 博客编辑器预览模式 | ✅ 已实现 | (更早) |
+| 7 | 所有 stub 空函数 | ✅ 已实现 | 3e0e24d |
 
-#### 11. 移动端底部导航 300ms 延迟 — ✅ 已修复 (b165cbf)
+---
 
-#### 12. `schedule-go-teach` 无跳转 — ✅ 已修复 (3e0e24d)
+### 📋 审计交叉验证结果
+
+**所有 onclick 处理器均有对应实现** — 共 77 个唯一 onclick 调用，全部在 bundle.js 中有函数定义。
+
+**无孤立处理器** — 没有"HTML 声明了 onclick 但 JS 没有对应函数"的情况。
 
 ---
 
@@ -293,8 +303,12 @@ Personal-Website-Restored/
 | `_bindTileClicks()` | ~3483 | 绑定帖子卡片点击 |
 | `_bindComposeForm()` | ~4120 | 绑定发布表单 |
 | `_initCustomSelect()` | ~4434 | 初始化自定义下拉框 |
+| `_initSearch()` | ~3393 | 初始化搜索输入监听（300ms防抖） |
+| `_doSearch(query)` | ~3425 | 执行搜索请求（GET /posts?q=） |
+| `_renderSearchResults(posts, query)` | ~3440 | 渲染搜索结果或无结果提示 |
+| `_clearSearch()` | ~3455 | 清除搜索恢复原始分类视图 |
 
-**⚠️ 缺失**: CampusWall 没有搜索相关方法，`wall-search-input` 和 `wall-search-clear` 完全无处理器。
+**✅ 搜索功能**: CampusWall 已实现完整搜索 (`_initSearch`, `_doSearch`, `_renderSearchResults`, `_clearSearch`，line 3393-3465)。
 
 ---
 
@@ -433,14 +447,14 @@ Personal-Website-Restored/
 
 ---
 
-### 4. 修复校园墙搜索（待实现）
+### 4. 校园墙搜索 — ✅ 已实现 (1e75402)
 
-**当前状态**：`wall-search-input` 和 `wall-search-clear` 完全无处理器。
-
-**修复方案**：在 CampusWall 类中添加：
-1. `_initSearch()` 方法，监听 input 和 clear 按钮
-2. `_doSearch(query)` 方法，调用后端搜索 API
-3. `_renderSearchResults(results)` 方法，渲染搜索结果
+**实现位置**：`bundle.js` CampusWall 类，line 3393-3465
+- `_initSearch()`：监听 `wall-search-input` 的 input/keydown 事件，300ms 防抖，支持 Enter 确认、Escape 取消
+- `_doSearch(query)`：调用 `GET /posts?q={query}&per_page=50`
+- `_renderSearchResults(posts, query)`：渲染结果列表，找到 0 条时显示友好提示
+- `_clearSearch()`：恢复原始分类网格视图
+- **后端**：`blog.go` handleGetPosts (line 144-146) SQL `LIKE` 模糊搜索 `content` 和 `author_name`
 
 ---
 
@@ -505,16 +519,20 @@ grep -n ".class-name" apps/frontend/assets/main-*.css
 
 | # | 问题 | 状态 | 提交 |
 |---|------|------|------|
-| 1 | 校园墙搜索 UI 失效 | ⚠️ 待修复 | - |
-| 2 | `openBenchChart` 空实现 | 🔶 设计如此 | - |
-| 3 | Zectrix 刷新无真实逻辑 | 🔶 设计如此 | - |
-| 4 | CSS 290KB 无压缩 | 🔶 建议优化 | - |
-| 5 | 废弃文件散落 | 🔶 建议清理 | - |
-| 6 | `sc-tab` 无切换 | ✅ 已修复 | 3e0e24d |
-| 7 | zectrix 筛选/新建无响应 | ✅ 已修复 | 3e0e24d |
-| 8 | `schedule-go-teach` 无跳转 | ✅ 已修复 | 3e0e24d |
-| 9 | 移动端 nav 300ms 延迟 | ✅ 已修复 | b165cbf |
-| 10 | Stub 函数全部实现 | ✅ 已修复 | 3e0e24d |
+| 1 | 校园墙搜索 UI | ✅ 已实现 | 1e75402 |
+| 2 | `openBenchChart` 空实现 | 🔶 设计如此（静态Demo数据） | - |
+| 3 | 图像后处理 startProcessing 空实现 | 🔶 设计如此（需AI后端） | - |
+| 4 | Zectrix 刷新无真实逻辑 | 🔶 设计如此（本地Demo） | - |
+| 5 | CSS 290KB 无压缩 | 🔶 建议优化 | - |
+| 6 | 废弃文件散落 | 🔶 建议清理 | - |
+| 7 | motion.js 代码重复 | 🔶 构建流程问题 | - |
+| 8 | `accountControl` stub 残留 | 🔶 可安全删除 | - |
+| 9 | `sc-tab` 无切换 | ✅ 已修复 | 3e0e24d |
+| 10 | zectrix 筛选/新建无响应 | ✅ 已修复 | 3e0e24d |
+| 11 | `schedule-go-teach` 无跳转 | ✅ 已修复 | 3e0e24d |
+| 12 | 移动端 nav 300ms 延迟 | ✅ 已修复 | b165cbf |
+| 13 | 所有 stub 空函数 | ✅ 已修复 | 3e0e24d |
+| 14 | 博客编辑器预览模式 | ✅ 已实现 | (更早) |
 
 ---
 
