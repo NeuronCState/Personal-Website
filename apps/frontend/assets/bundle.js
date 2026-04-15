@@ -882,6 +882,25 @@ document.addEventListener('click', (e) => {
 }, true); // ← capture phase！确保比普通 listener 先执行
 
 // ========================================
+// 移动端底部导航 touchend 处理（消除 300ms click 延迟）
+// ========================================
+// 问题：移动端浏览器在 touchend 后等待 ~300ms 才触发 click（检测双击缩放）
+// 解决：监听 touchend 直接切页，preventDefault() 阻止延迟的 click 冒泡
+// 注意：这不会与 motion.js setupTouchSwipe 冲突，因为 setupTouchSwipe
+//       只在滑动距离超过阈值时才切页，轻点不会触发滑动
+document.addEventListener('touchend', (e) => {
+    const navLink = e.target.closest('.mobile-bottom-nav .nav-page-link');
+    if (!navLink) return;
+    const page = navLink.getAttribute('data-page');
+    if (!page) return;
+    // 阻止 300ms 后才触发的 click 事件
+    e.preventDefault();
+    // 立即关闭浮窗并切页（绕过 300ms 延迟）
+    _closeAllSubMenus();
+    switchPage(page);
+}, { passive: false });
+
+// ========================================
 // 移动端左右滑动切换页面
 // ========================================
 // NOTE: Swipe navigation is now handled exclusively by motion.js setupTouchSwipe()
