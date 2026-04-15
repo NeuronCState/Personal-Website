@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -147,6 +148,17 @@ func collectStats() {
 			stats["gpu_name"] = ""
 		}
 
+		// Power metrics via powermetrics (requires passwordless sudo on macOS)
+		pw := getPowerMetrics()
+		if pw != nil {
+			stats["power_total"] = pw["total"]
+			stats["power_cpu"] = pw["cpu"]
+			stats["power_gpu"] = pw["gpu"]
+			stats["power_ane"] = pw["ane"]
+		} else {
+			stats["power_total"] = nil // 信号前端显示"需 sudo 权限"
+		}
+
 		// 时间
 		stats["timestamp"] = time.Now().Format(time.RFC3339)
 
@@ -189,6 +201,73 @@ func getGPUInfo() map[string]interface{} {
 		"memory_total": memTotal,
 		"temperature":  temp,
 	}
+}
+
+// canSudo 检查是否可以用 passwordless sudo
+func canSudo() bool {
+	cmd := exec.Command("sudo", "-n", "true")
+	err := cmd.Run()
+	return err == nil
+}
+
+// powermetrics 缓存（避免频繁调用）
+var (
+	pwCache     map[string]interface{}
+	pwCacheTime time.Time
+	pwCacheTTL  = 5 * time.Second
+)
+
+// getPowerMetrics 通过 sudo powermetrics 获取功耗数据（mW）
+// 返回 nil 表示没有 sudo 权限
+func getPowerMetrics() map[string]interface{} {
+	if runtime.GOOS != "darwin" {
+		return nil
+	}
+	// 缓存检查
+	if pwCache != nil && time.Since(pwCacheTime) < pwCacheTTL {
+		return pwCache
+	}
+	if !canSudo() {
+		return nil
+	}
+	// sudo powermetrics -i 1000 -n 1: 采样 1 秒
+	cmd := exec.Command("sudo", "powermetrics", "-i", "1000", "-n", "1")
+	out, err := cmd.Output()
+	if err != nil {
+		return nil
+	}
+	lines := strings.Split(string(out), "\n")
+	var cpuPW, gpuPW, anePW float64
+	cpuRe := regexp.MustCompile(`(?i)cpu power:\s*(\d+)\s*mW`)
+	gpuRe := regexp.MustCompile(`(?i)gpu power:\s*(\d+)\s*mW`)
+	aneRe := regexp.MustCompile(`(?i)ane power:\s*(\d+)\s*mW`)
+	for _, line := range lines {
+		if m := cpuRe.FindStringSubmatch(line); len(m) == 2 {
+			if v, err := strconv.ParseFloat(m[1], 64); err == nil {
+				cpuPW = v
+			}
+		}
+		if m := gpuRe.FindStringSubmatch(line); len(m) == 2 {
+			if v, err := strconv.ParseFloat(m[1], 64); err == nil {
+				gpuPW = v
+			}
+		}
+		if m := aneRe.FindStringSubmatch(line); len(m) == 2 {
+			if v, err := strconv.ParseFloat(m[1], 64); err == nil {
+				anePW = v
+			}
+		}
+	}
+	// mW → W
+	result := map[string]interface{}{
+		"total": math.Round((cpuPW+gpuPW+anePW)/10) / 100,
+		"cpu":   math.Round(cpuPW/10) / 100,
+		"gpu":   math.Round(gpuPW/10) / 100,
+		"ane":   math.Round(anePW/10) / 100,
+	}
+	pwCache = result
+	pwCacheTime = time.Now()
+	return result
 }
 
 // ── 格式化工具 ──

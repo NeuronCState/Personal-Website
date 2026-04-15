@@ -3030,6 +3030,25 @@ function yibanAutoJoinInIframe(iframe, inviteCode) {
                 setTextIfChanged('temp-soc', 'N/A');
             }
 
+            // Power (from powermetrics, requires sudo on macOS)
+            if (d.power_total !== undefined && d.power_total !== null) {
+                const totalW = typeof d.power_total === 'number' ? d.power_total.toFixed(1) : d.power_total;
+                setTextIfChanged('power-total', totalW + ' W');
+                const totalBar = document.getElementById('power-total-bar');
+                if (totalBar && typeof d.power_total === 'number') {
+                    // 假设最大功耗 60W，按比例显示
+                    totalBar.style.width = Math.min((d.power_total / 60) * 100, 100) + '%';
+                }
+                setTextIfChanged('power-cpu', typeof d.power_cpu === 'number' ? d.power_cpu.toFixed(1) + ' W' : (d.power_cpu || '--'));
+                setTextIfChanged('power-gpu', typeof d.power_gpu === 'number' ? d.power_gpu.toFixed(1) + ' W' : (d.power_gpu || '--'));
+                setTextIfChanged('power-ane', typeof d.power_ane === 'number' ? d.power_ane.toFixed(1) + ' W' : (d.power_ane || '--'));
+            } else if (d.power_total === null) {
+                setTextIfChanged('power-total', '需 sudo 权限');
+                setTextIfChanged('power-cpu', '--');
+                setTextIfChanged('power-gpu', '--');
+                setTextIfChanged('power-ane', '--');
+            }
+
             // Process list — diff: 仅在列表变化时才重写 DOM
             const procBody = document.getElementById('process-list-body');
             if (procBody && d.processes && d.processes.length > 0) {
