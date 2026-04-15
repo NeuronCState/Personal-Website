@@ -69,6 +69,22 @@
 | `selectFileForCurrentMediaType()` | bundle.js | 触发文件选择对话框 |
 | `sc-tab 切换` | bundle.js | 今日/本周/设置 标签页切换 |
 
+### 🐛 移动端底部导航 300ms 延迟修复
+- **问题**：在真手机上点击底部导航按钮有明显延迟（500ms+），桌面端响应式模拟正常
+- **根因**：移动端浏览器在 `touchend` 后等待 ~300ms 才触发 `click` 事件（浏览器行为，用于检测双击缩放），原实现完全依赖 `click` 事件
+- **修复**：添加 `touchend` handler 直接调用 `switchPage` + `_closeAllSubMenus`，并用 `e.preventDefault()` 阻止延迟的 `click` 冒泡
+  ```javascript
+  document.addEventListener('touchend', (e) => {
+      const navLink = e.target.closest('.mobile-bottom-nav .nav-page-link');
+      if (!navLink) return;
+      e.preventDefault(); // 阻止 300ms 延迟的 click
+      _closeAllSubMenus();
+      switchPage(page);
+  }, { passive: false });
+  ```
+- **文件**：`apps/frontend/assets/bundle.js`
+- **不影响**：手指滑动切换页面由 motion.js setupTouchSwipe 专用处理（阈值判断），轻点不会触发滑动冲突
+
 ### ⚠️ 已知遗留问题
 
 | 问题 | 说明 |
