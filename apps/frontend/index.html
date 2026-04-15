@@ -250,6 +250,26 @@ body{overflow:visible!important;overflow-y:auto!important;overflow-x:hidden!impo
   <script type="module" crossorigin="" src="/assets/bundle.js"></script>
   <link rel="modulepreload" crossorigin="" href="/chunks/modulepreload-polyfill-B5Qt9EMX-apple.mjs">
   <link rel="stylesheet" crossorigin="" href="/assets/main-DT7GsgTc-apple.css">
+  <style>
+    .zectrix-todo-input {
+      width: 100%;
+      padding: .5rem .75rem;
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      font-size: .86rem;
+      font-family: inherit;
+      box-sizing: border-box;
+      margin-bottom: .5rem;
+      transition: border-color .2s, box-shadow .2s;
+    }
+    .zectrix-todo-input:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-light);
+    }
+  </style>
 </head>
 
 <body class="gpu-active" style="overflow: visible">
@@ -810,7 +830,7 @@ body{overflow:visible!important;overflow-y:auto!important;overflow-x:hidden!impo
                 <div class="sc-empty-icon"><svg class="sf-icon" width="28" height="28"><use href="#ic-iphone"></use></svg></div>
                 <h3>此功能仅限 App 使用</h3>
                 <p>请在 Neuron Android App 中打开教务页，查询成功课表后点击「导入日程提醒」。</p>
-                <button class="schedule-primary-btn" id="schedule-go-teach">前往教务页</button>
+                <button class="schedule-primary-btn" id="schedule-go-teach" onclick="switchPage('teach')">前往教务页</button>
             </section>
         </div>
                 </div>
@@ -2584,7 +2604,9 @@ body{overflow:visible!important;overflow-y:auto!important;overflow-x:hidden!impo
                                 <button class="zectrix-todo-add-btn" id="zectrix-todo-add">+ 新建</button>
                             </div>
                         </div>
-                        <div id="zectrix-todo-form-container"></div>
+                        <div id="zectrix-todo-form-container">
+                            <input type="text" id="zectrix-todo-input" class="zectrix-todo-input" placeholder="输入新待办…" autocomplete="off">
+                        </div>
                         <div id="zectrix-todos" class="zectrix-todo-list">
             <div class="zectrix-todo-item" data-id="1459">
                 <div class="zectrix-todo-checkbox" data-action="toggle"></div>

@@ -8737,49 +8737,146 @@ window.addEventListener('unhandledrejection', (event) => {
     window.__modernFeatures = features;
 
 })();
-// Stub for missing onclick handler: switchBenchTab
-function switchBenchTab() { console.warn("[stub] switchBenchTab not implemented"); }
+// ── Schedule (课表) Tabs ──────────────────────────────────────────────────────
+// sc-tab: 今日/本周/设置 标签页切换
+document.addEventListener('DOMContentLoaded', () => {
+    const scTabs = document.getElementById('schedule-center-tabs');
+    if (scTabs) {
+        scTabs.addEventListener('click', (e) => {
+            const tab = e.target.closest('.sc-tab');
+            if (!tab) return;
+            const tabName = tab.dataset.scTab;
+            scTabs.querySelectorAll('.sc-tab').forEach(t => t.classList.remove('active'));
+            tab.classList.add('active');
+            // 根据 tab 显示不同内容
+            const root = document.getElementById('schedule-center-root');
+            if (!root) return;
+            if (tabName === 'today') {
+                root.innerHTML = '<div class="sc-timeline" id="sc-timeline-container"></div>';
+            } else if (tabName === 'week') {
+                root.innerHTML = '<div class="sc-week-grid" id="sc-week-grid"></div>';
+            } else if (tabName === 'settings') {
+                root.innerHTML = '<div class="sc-empty-card"><h3>设置</h3><p>课表设置开发中…</p></div>';
+            }
+        });
+    }
+});
+
+// ── Benchmark Tabs ────────────────────────────────────────────────────────────
+// switchBenchTab: 基准测试 Tab 切换 (sr/interp/flow/face/seg)
+function switchBenchTab(tab) {
+    document.querySelectorAll('.bench-tab').forEach(b => b.classList.remove('active'));
+    const btn = document.querySelector(`.bench-tab[data-bench="${tab}"]`);
+    if (btn) btn.classList.add('active');
+    document.querySelectorAll('.bench-panel').forEach(p => p.classList.remove('active'));
+    const panel = document.getElementById(`bench-${tab}`);
+    if (panel) panel.classList.add('active');
+}
 window.switchBenchTab = switchBenchTab;
 
-// Stub for missing onclick handler: startProcessing
-function startProcessing() { console.warn("[stub] startProcessing not implemented"); }
-window.startProcessing = startProcessing;
-
-// Stub for missing onclick handler: cancelProcessing
-function cancelProcessing() { console.warn("[stub] cancelProcessing not implemented"); }
-window.cancelProcessing = cancelProcessing;
-
-// Stub for missing onclick handler: togglePauseProcessing
-function togglePauseProcessing() { console.warn("[stub] togglePauseProcessing not implemented"); }
-window.togglePauseProcessing = togglePauseProcessing;
-
-// Stub for missing onclick handler: closeTaskHistoryModal
-function closeTaskHistoryModal() { console.warn("[stub] closeTaskHistoryModal not implemented"); }
-window.closeTaskHistoryModal = closeTaskHistoryModal;
-
-// Stub for missing onclick handler: closeAndroidDownloadModal
-function closeAndroidDownloadModal() { console.warn("[stub] closeAndroidDownloadModal not implemented"); }
-window.closeAndroidDownloadModal = closeAndroidDownloadModal;
-
-// Stub for missing onclick handler: openRegisterFromWelcome
-function openRegisterFromWelcome() { console.warn("[stub] openRegisterFromWelcome not implemented"); }
-window.openRegisterFromWelcome = openRegisterFromWelcome;
-
-// Stub for missing onclick handler: closeWelcomeModal
-function closeWelcomeModal() { console.warn("[stub] closeWelcomeModal not implemented"); }
-window.closeWelcomeModal = closeWelcomeModal;
-
-// Stub for missing onclick handler: openBenchChart
-function openBenchChart() { console.warn("[stub] openBenchChart not implemented"); }
+// openBenchChart: 打开基准测试图表弹窗
+function openBenchChart(modelId) {
+    showToast(`图表功能开发中：${modelId}`, 'info');
+    // TODO: 实现完整的图表弹窗
+}
 window.openBenchChart = openBenchChart;
 
-// Stub for missing onclick handler: selectFileForCurrentMediaType
-function selectFileForCurrentMediaType() { console.warn("[stub] selectFileForCurrentMediaType not implemented"); }
-window.selectFileForCurrentMediaType = selectFileForCurrentMediaType;
+// ── Processing Controls ──────────────────────────────────────────────────────
+// startProcessing / cancelProcessing / togglePauseProcessing
+let _processingActive = false;
+let _processingPaused = false;
 
-// Stub for missing onclick handler: selectMediaType
-function selectMediaType() { console.warn("[stub] selectMediaType not implemented"); }
+function startProcessing() {
+    if (_processingActive) return;
+    _processingActive = true;
+    _processingPaused = false;
+    const startBtn = document.getElementById('start-process-btn');
+    const cancelBtn = document.getElementById('cancel-process-btn');
+    const pauseBtn = document.getElementById('pause-process-btn');
+    if (startBtn) { startBtn.disabled = true; startBtn.textContent = '处理中…'; }
+    if (cancelBtn) cancelBtn.disabled = false;
+    if (pauseBtn) pauseBtn.disabled = false;
+    showToast('处理功能开发中，暂不可用', 'warning');
+}
+window.startProcessing = startProcessing;
+
+function cancelProcessing() {
+    if (!_processingActive) return;
+    _processingActive = false;
+    _processingPaused = false;
+    const startBtn = document.getElementById('start-process-btn');
+    const cancelBtn = document.getElementById('cancel-process-btn');
+    const pauseBtn = document.getElementById('pause-process-btn');
+    if (startBtn) { startBtn.disabled = false; startBtn.textContent = '🚀 开始处理'; }
+    if (cancelBtn) cancelBtn.disabled = true;
+    if (pauseBtn) { pauseBtn.disabled = true; pauseBtn.textContent = '⏸ 暂停'; }
+}
+window.cancelProcessing = cancelProcessing;
+
+function togglePauseProcessing() {
+    if (!_processingActive) return;
+    _processingPaused = !_processingPaused;
+    const pauseBtn = document.getElementById('pause-process-btn');
+    if (pauseBtn) pauseBtn.textContent = _processingPaused ? '▶ 继续' : '⏸ 暂停';
+    showToast(_processingPaused ? '已暂停' : '已继续', 'info');
+}
+window.togglePauseProcessing = togglePauseProcessing;
+
+// ── Task History Modal ───────────────────────────────────────────────────────
+function closeTaskHistoryModal() {
+    const modal = document.getElementById('task-history-modal');
+    if (modal) modal.style.display = 'none';
+}
+window.closeTaskHistoryModal = closeTaskHistoryModal;
+
+// ── Android Download Modal ──────────────────────────────────────────────────
+function closeAndroidDownloadModal() {
+    const modal = document.getElementById('android-download-modal');
+    if (modal) modal.setAttribute('aria-hidden', 'true');
+}
+window.closeAndroidDownloadModal = closeAndroidDownloadModal;
+
+// ── Welcome Modal ────────────────────────────────────────────────────────────
+function closeWelcomeModal() {
+    const modal = document.getElementById('welcome-modal');
+    if (modal) modal.setAttribute('aria-hidden', 'true');
+}
+window.closeWelcomeModal = closeWelcomeModal;
+
+function openRegisterFromWelcome() {
+    closeWelcomeModal();
+    switchAuthTab('register', event);
+    toggleAuthModal();
+}
+window.openRegisterFromWelcome = openRegisterFromWelcome;
+
+// ── Postprocess Media Type ───────────────────────────────────────────────────
+let _currentMediaType = 'image';
+
+function selectMediaType(type) {
+    _currentMediaType = type;
+    document.querySelectorAll('.media-type-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.media === type);
+    });
+    const selectBtn = document.getElementById('select-file-btn');
+    if (selectBtn) {
+        selectBtn.setAttribute('data-media', type);
+    }
+}
 window.selectMediaType = selectMediaType;
+
+function selectFileForCurrentMediaType() {
+    // 根据当前媒体类型触发对应的文件输入
+    if (_currentMediaType === 'image') {
+        const input = document.getElementById('image-file-input');
+        if (input) { input.click(); return; }
+    }
+    // 默认使用通用 file-input
+    const input = document.getElementById('file-input');
+    if (input) input.click();
+    showToast('选择文件功能开发中', 'info');
+}
+window.selectFileForCurrentMediaType = selectFileForCurrentMediaType;
 
 /**
  * gpu-bridge.js — GPU Rendering Bridge
@@ -9971,6 +10068,25 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
     }
+
+    // Todo 筛选按钮
+    document.querySelectorAll('.zectrix-filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const filter = btn.dataset.filter;
+            document.querySelectorAll('.zectrix-filter-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            const items = document.querySelectorAll('#zectrix-todos .zectrix-todo-item');
+            items.forEach(item => {
+                if (filter === 'all') {
+                    item.style.display = '';
+                } else if (filter === '0') {
+                    item.classList.contains('completed') ? item.style.display = 'none' : item.style.display = '';
+                } else if (filter === '1') {
+                    item.classList.contains('completed') ? item.style.display = '' : item.style.display = 'none';
+                }
+            });
+        });
+    });
 
     // Todo 操作（事件代理）
     document.addEventListener('click', (e) => {
