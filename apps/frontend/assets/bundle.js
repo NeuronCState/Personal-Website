@@ -2993,15 +2993,10 @@ function yibanAutoJoinInIframe(iframe, inviteCode) {
                     : (d.gpu_name || 'GPU');
                 setTextIfChanged('gauge-power-sub', gpuMemInfo);
             } else {
-                // 没有利用率数据，但可能有 GPU 名称
+                // 没有利用率数据（Apple M4 等集成 GPU，nvidia-smi 无数据）
                 setGaugeIfChanged('gauge-power', 0);
                 _setGaugeCounter('gauge-power-val', '--');
-                const gpuName = d.gpu_name;
-                if (gpuName) {
-                    setTextIfChanged('gauge-power-sub', gpuName);
-                } else {
-                    setTextIfChanged('gauge-power-sub', 'Apple M4 GPU');
-                }
+                // 不显示无意义的 fallback GPU 名字
             }
 
             // Gauge value counters — use CSS @property animation if available
