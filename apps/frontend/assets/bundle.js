@@ -3018,8 +3018,8 @@ function yibanAutoJoinInIframe(iframe, inviteCode) {
             pushSparkValue(d.net_down_speed || 0);
             drawSparkline();
 
-            // Temperature (SOC — from nvidia-smi GPU temperature, falls back to N/A)
-            const socTemp = d.cpu_temp;
+            // Temperature (SOC — from powermetrics thermal pressure, estimated Celsius)
+            const socTemp = d.soc_temp;
             if (socTemp !== null && socTemp !== undefined) {
                 setTextIfChanged('temp-soc', socTemp + '°C');
                 const socBar = document.getElementById('temp-soc-bar');

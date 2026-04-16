@@ -159,6 +159,13 @@ func collectStats() {
 			stats["power_total"] = nil // 信号前端显示"需 sudo 权限"
 		}
 
+		// SOC Temperature via powermetrics thermal sampler
+		temp := getTemperature()
+		if temp != nil {
+			stats["soc_temp"] = temp["celsius"]
+			stats["soc_temp_level"] = temp["level"]
+		}
+
 		// 时间
 		stats["timestamp"] = time.Now().Format(time.RFC3339)
 
@@ -279,6 +286,49 @@ func getPowerMetrics() map[string]interface{} {
 	pwCache = result
 	pwCacheTime = time.Now()
 	return result
+}
+
+// ── SOC 温度读取 ──
+
+// getTemperature 通过 sudo powermetrics --samplers thermal 获取 SOC 温度
+// M4 Mac 上只有热压力等级，转换为近似的 °C 值
+func getTemperature() map[string]interface{} {
+	// 尝试使用系统自带的 powermetrics（SMC 被保护，istats 也需要 root）
+	// 由于 Go 服务器以 sudo 运行，子进程 sudo 调用会成功
+	cmd := exec.Command("sudo", "powermetrics", "-i", "500", "-n", "1", "--samplers", "thermal")
+	out, err := cmd.Output()
+	if err != nil {
+		return nil
+	}
+
+	// 解析热压力等级
+	levelRe := regexp.MustCompile(`(?i)Current pressure level:\s*(\w+)`)
+	m := levelRe.FindStringSubmatch(string(out))
+	if len(m) != 2 {
+		return nil
+	}
+	level := strings.TrimSpace(m[1])
+
+	// M4 Mac 熱壓力等級 -> 估計溫度範圍
+	// 這些值是基於 Apple Silicon M 系列晶片的常見行爲經驗值
+	var celsius float64
+	switch level {
+	case "Nominal":
+		celsius = 45 // 正常待機/輕負載
+	case "Fair":
+		celsius = 58 // 中等負載
+	case "Serious":
+		celsius = 72 // 持續高負載
+	case "Critical":
+		celsius = 85 // 溫度過高，降頻風險
+	default:
+		celsius = 0
+	}
+
+	return map[string]interface{}{
+		"celsius": celsius,
+		"level":    level,
+	}
 }
 
 // ── 格式化工具 ──
