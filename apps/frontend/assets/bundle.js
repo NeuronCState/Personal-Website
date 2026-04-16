@@ -2982,21 +2982,20 @@ function yibanAutoJoinInIframe(iframe, inviteCode) {
             setGaugeIfChanged('gauge-mem', mem);
             setGaugeIfChanged('gauge-disk', disk);
 
-            // GPU — 若后端返回了真实数据则展示，否则仅显示名称
-            // 注：HTML 第4个仪表环 id="gauge-power" 用于显示 GPU 利用率（百分比）
-            const gpuPct = d.gpu_pct;
-            if (gpuPct !== null && gpuPct !== undefined) {
-                setGaugeIfChanged('gauge-power', Math.round(gpuPct));
-                _setGaugeCounter('gauge-power-val', Math.round(gpuPct));
+            // 总功耗 — gauge ring 显示 power_total (W)，subtitle 根据是否有数据显示对应内容
+            const powerTotal = d.power_total;
+            if (powerTotal !== undefined && powerTotal !== null) {
+                setGaugeIfChanged('gauge-power', Math.round(powerTotal));
+                _setGaugeCounter('gauge-power-val', (typeof powerTotal === 'number' ? powerTotal.toFixed(1) : powerTotal));
+                // 有独显时显示 GPU 内存信息，否则留空
                 const gpuMemInfo = (d.gpu_mem_used_fmt && d.gpu_mem_total_fmt)
-                    ? `${d.gpu_mem_used_fmt} / ${d.gpu_mem_total_fmt}`
-                    : (d.gpu_name || 'GPU');
+                    ? `${d.gpu_mem_used_fmt} / ${d.gpu_mem_total_fmt}` : '';
                 setTextIfChanged('gauge-power-sub', gpuMemInfo);
             } else {
-                // 没有利用率数据（Apple M4 等集成 GPU，nvidia-smi 无数据）
+                // 无功耗数据（通常是无 sudo 权限）
                 setGaugeIfChanged('gauge-power', 0);
                 _setGaugeCounter('gauge-power-val', '--');
-                setTextIfChanged('gauge-power-sub', ''); // M4 集成 GPU，不显示误导文字
+                setTextIfChanged('gauge-power-sub', '需 sudo 权限');
             }
 
             // Gauge value counters — use CSS @property animation if available
