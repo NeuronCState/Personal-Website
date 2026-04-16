@@ -10150,8 +10150,6 @@ console.log('[GQL] ✓ GraphQL client ready — urql-style caching enabled');
 // ========================================
 // Zectrix 页面处理器
 // ========================================
-document.addEventListener('DOMContentLoaded', () => {
-    // Zectrix Tab 切换
     // ── Zectrix 三栏布局 — 完整 API 实现 ──
     ;(function() {
     const API_BASE = '/api/zectrix';
@@ -10597,3 +10595,4 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     })();
+})();

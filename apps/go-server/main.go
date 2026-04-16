@@ -5,11 +5,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // ── 全局 ──
@@ -23,6 +25,52 @@ func generateCSRFToken() string {
 	return hex.EncodeToString(b)
 }
 
+// createLocalProxy 创建反向代理到指定的本地端口
+func createLocalProxy(target string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		path := r.URL.Path
+		prefix := "/local-1027"
+		if !strings.HasPrefix(path, prefix) {
+			http.NotFound(w, r)
+			return
+		}
+		targetPath := strings.TrimPrefix(path, prefix)
+		if targetPath == "" || !strings.HasPrefix(targetPath, "/") {
+			targetPath = "/" + targetPath
+		}
+		targetURL := "http://" + target + targetPath
+		if r.URL.RawQuery != "" {
+			targetURL += "?" + r.URL.RawQuery
+		}
+
+		pr, err := http.NewRequest(r.Method, targetURL, r.Body)
+		if err != nil {
+			http.Error(w, "proxy error", 502)
+			return
+		}
+		pr.Header = r.Header
+		pr.Host = target
+
+		client := &http.Client{Timeout: 30 * time.Second}
+		resp, err := client.Do(pr)
+		if err != nil {
+			http.Error(w, "无法连接本地服务 ("+target+")", 502)
+			return
+		}
+		defer resp.Body.Close()
+
+		for k, v := range resp.Header {
+			if strings.EqualFold(k, "Content-Type") || strings.EqualFold(k, "Content-Length") ||
+				strings.EqualFold(k, "Cache-Control") || strings.EqualFold(k, "ETag") {
+				continue
+			}
+			w.Header().Set(k, v[0])
+		}
+		w.Header().Set("Content-Type", resp.Header.Get("Content-Type"))
+		w.WriteHeader(resp.StatusCode)
+		io.Copy(w, resp.Body)
+	}
+}
 func main() {
 	// 确定项目根目录（go-server 的上级目录）
 	exe, _ := os.Executable()
@@ -185,13 +233,17 @@ func main() {
 	mux.HandleFunc("DELETE /db/api/delete", handleDBDelete)
 
 	// ══════════════════════════════
+	// 本地服务反向代理（1027端口）
+	// ══════════════════════════════
+	mux.HandleFunc("/local-1027/", createLocalProxy("localhost:1027"))
+
+	// ══════════════════════════════
 	// Yooc 反向代理
 	// ══════════════════════════════
 	mux.HandleFunc("/yooc/", handleYoocProxy)
 
 	// ══════════════════════════════
 	// 静态文件（前端 SPA）
-	// ══════════════════════════════
 	frontendDir := filepath.Join(ProjectRoot, "frontend")
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		// 如果是 /uploads/ 或 /images/ 静态资源
