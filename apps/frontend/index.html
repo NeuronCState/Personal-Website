@@ -2535,156 +2535,133 @@ body{overflow:visible!important;overflow-y:auto!important;overflow-x:hidden!impo
         </div>
 
         <!-- Zectrix Cloud Page -->
+        <!-- Zectrix Page — 三栏合并布局 -->
         <div id="zectrix-page" class="page page-hidden">
-            
         <div class="zectrix-layout mo" style="translate: none; rotate: none; scale: none; transform: translate(0px, -18px); opacity: 0;" data-revealed="true">
-                <!-- Sidebar -->
-                <aside class="zectrix-sidebar">
-                    <div class="zectrix-sidebar-header">
-                        <h2 class="zectrix-sidebar-title">Zectrix</h2>
-                    </div>
-                    <nav class="zectrix-sidebar-nav">
-                        <button class="zectrix-nav-item active" data-tab="devices">
-                            <svg class="sf-icon"><use href="#ic-package"></use></svg>
-                            <span>设备管理</span>
-                        </button>
-                        <button class="zectrix-nav-item" data-tab="todos">
-                            <svg class="sf-icon"><use href="#ic-checkmark"></use></svg>
-                            <span>待办事项</span>
-                        </button>
-                        <button class="zectrix-nav-item" data-tab="push">
-                            <svg class="sf-icon"><use href="#ic-photo"></use></svg>
-                            <span>墨水屏推送</span>
-                        </button>
-                    </nav>
-                    <div class="zectrix-sidebar-footer">
-                        <span class="zectrix-status-pill" id="zectrix-status-pill">
-                            <span class="zectrix-status-dot online" id="zectrix-status-dot"></span>
-                            <span id="zectrix-status-text">已连接 · 1 台设备</span>
-                        </span>
-                    </div>
-                </aside>
 
-                <!-- Main Content -->
-                <main class="zectrix-main">
-                    <!-- Devices Tab -->
-                    <div class="zectrix-tab-panel active" data-panel="devices">
-                        <div class="zectrix-panel-header">
-                            <h3>我的设备</h3>
-                            <div class="zectrix-panel-actions">
-                                <div class="zectrix-apikey-inline">
-                                    <input type="password" class="zectrix-apikey-input" id="zectrix-apikey" placeholder="API Key" autocomplete="off">
-                                    <button class="zectrix-apikey-btn" id="zectrix-apikey-save">连接</button>
-                                </div>
-                                <button class="zectrix-refresh-btn" id="zectrix-refresh-devices">
-                                    <svg class="sf-icon" width="16" height="16"><use href="#ic-refresh"></use></svg>
-                                    刷新
-                                </button>
-                            </div>
-                        </div>
-                        <div id="zectrix-devices" class="zectrix-device-grid">
-                <div class="zectrix-device-card selected" data-id="3C:DC:75:5B:EF:70">
-                    <div class="zectrix-device-alias">zectrix-s3-epaper-4.2</div>
-                    <div class="zectrix-device-id">3C:DC:75:5B:EF:70</div>
-                    <div class="zectrix-device-board"></div>
+            <!-- 顶部 Header：API Key + 连接状态 -->
+            <div class="zectrix-topbar">
+                <h2 class="zectrix-topbar-title">Zectrix</h2>
+                <div class="zectrix-apikey-row">
+                    <input type="password" class="zectrix-apikey-input" id="zectrix-apikey" placeholder="输入 Zectrix API Key" autocomplete="off">
+                    <button class="zectrix-apikey-btn" id="zectrix-connect-btn">连接</button>
+                </div>
+                <div class="zectrix-status-pill" id="zectrix-status-pill">
+                    <span class="zectrix-status-dot offline" id="zectrix-status-dot"></span>
+                    <span id="zectrix-status-text">未连接</span>
                 </div>
             </div>
+
+            <!-- 三栏内容区 -->
+            <div class="zectrix-three-col">
+
+                <!-- 第1栏：设备管理 -->
+                <section class="zectrix-col" id="zectrix-col-devices">
+                    <div class="zectrix-col-header">
+                        <h3>设备管理</h3>
+                        <button class="zectrix-refresh-btn" id="zectrix-refresh-devices">
+                            <svg class="sf-icon" width="14" height="14"><use href="#ic-refresh"></use></svg>
+                            刷新
+                        </button>
+                    </div>
+                    <div class="zectrix-bind-row" id="zectrix-bind-row" style="display:none;">
+                        <button class="zectrix-btn zectrix-btn-secondary" id="zectrix-show-bind-btn">+ 绑定新设备</button>
+                    </div>
+                    <div id="zectrix-bind-qr" class="zectrix-bind-qr-container" style="display:none;">
+                        <p class="zectrix-bind-hint">用 Zectrix App 扫描下方二维码绑定设备</p>
+                        <canvas id="zectrix-bind-canvas"></canvas>
+                        <button class="zectrix-btn zectrix-btn-secondary" id="zectrix-cancel-bind-btn">取消</button>
+                    </div>
+                    <div id="zectrix-devices" class="zectrix-device-list"></div>
+                    <div class="zectrix-empty-state" id="zectrix-devices-empty">暂无设备</div>
+                </section>
+
+                <!-- 第2栏：待办事项 -->
+                <section class="zectrix-col" id="zectrix-col-todos">
+                    <div class="zectrix-col-header">
+                        <h3>待办事项</h3>
+                        <button class="zectrix-btn zectrix-btn-primary" id="zectrix-todo-add">+ 新建</button>
+                    </div>
+                    <div class="zectrix-todo-filters">
+                        <button class="zectrix-filter-btn active" data-filter="all">全部</button>
+                        <button class="zectrix-filter-btn" data-filter="0">待完成</button>
+                        <button class="zectrix-filter-btn" data-filter="1">已完成</button>
+                    </div>
+                    <div class="zectrix-todo-input-row" id="zectrix-todo-form-container" style="display:none;">
+                        <input type="text" id="zectrix-todo-input" class="zectrix-todo-input" placeholder="输入新待办…" autocomplete="off">
+                    </div>
+                    <div id="zectrix-todos" class="zectrix-todo-list"></div>
+                    <div class="zectrix-empty-state" id="zectrix-todos-empty">暂无待办</div>
+                </section>
+
+                <!-- 第3栏：墨水屏推送 -->
+                <section class="zectrix-col" id="zectrix-col-push">
+                    <div class="zectrix-col-header">
+                        <h3>墨水屏推送</h3>
+                    </div>
+                    <div class="zectrix-device-selector">
+                        <label>推送到：</label>
+                        <select id="zectrix-push-device"></select>
                     </div>
 
-                    <!-- Todos Tab -->
-                    <div class="zectrix-tab-panel" data-panel="todos">
-                        <div class="zectrix-panel-header">
-                            <h3>待办事项</h3>
-                            <div class="zectrix-panel-actions">
-                                <div class="zectrix-todo-filters">
-                                    <button class="zectrix-filter-btn active" data-filter="all">全部</button>
-                                    <button class="zectrix-filter-btn" data-filter="0">待完成</button>
-                                    <button class="zectrix-filter-btn" data-filter="1">已完成</button>
-                                </div>
-                                <button class="zectrix-todo-add-btn" id="zectrix-todo-add">+ 新建</button>
-                            </div>
+                    <!-- 图片推送 -->
+                    <div class="zectrix-push-card">
+                        <h4><svg class="sf-icon"><use href="#ic-photo"></use></svg> 推送图片</h4>
+                        <label class="zectrix-push-file-label" id="zectrix-image-label">
+                            <svg class="sf-icon"><use href="#ic-folder-plus"></use></svg>
+                            <span id="zectrix-image-hint">点击选择图片（≤2MB，最多5张）</span>
+                            <input type="file" id="zectrix-image-input" accept="image/*" multiple="">
+                        </label>
+                        <div class="zectrix-selected-files" id="zectrix-selected-files"></div>
+                        <div class="zectrix-push-options">
+                            <label class="zectrix-push-option">
+                                <input type="checkbox" id="zectrix-dither" checked=""> 抖动算法
+                            </label>
+                            <label class="zectrix-push-option">
+                                页码 <select id="zectrix-img-page">
+                                    <option value="">不持久化</option>
+                                    <option value="1">1</option>
+                                    <option value="2">2</option>
+                                    <option value="3">3</option>
+                                    <option value="4">4</option>
+                                    <option value="5">5</option>
+                                </select>
+                            </label>
                         </div>
-                        <div id="zectrix-todo-form-container">
-                            <input type="text" id="zectrix-todo-input" class="zectrix-todo-input" placeholder="输入新待办…" autocomplete="off">
-                        </div>
-                        <div id="zectrix-todos" class="zectrix-todo-list">
-            <div class="zectrix-todo-item" data-id="1459">
-                <div class="zectrix-todo-checkbox" data-action="toggle"></div>
-                <div class="zectrix-todo-body">
-                    <div class="zectrix-todo-title">每天晚上看四级词汇</div>
-                    <div class="zectrix-todo-meta">
-                        <span>📅 2026-05-31</span>
-                        <span class="zectrix-todo-priority high">⬤ 高</span>
-                        <span>📱 zectrix-s3-epaper-4.2</span>
+                        <button class="zectrix-push-submit" id="zectrix-push-image">推送图片</button>
                     </div>
-                </div>
-                <button class="zectrix-todo-delete" data-action="delete" title="删除">✕</button>
+
+                    <!-- 文本推送 -->
+                    <div class="zectrix-push-card">
+                        <h4><svg class="sf-icon"><use href="#ic-doc"></use></svg> 推送文本</h4>
+                        <textarea id="zectrix-text-content" placeholder="输入要显示在墨水屏上的文本..."></textarea>
+                        <div class="zectrix-push-options">
+                            <label class="zectrix-push-option">
+                                字号 <select id="zectrix-font-size">
+                                    <option value="14">14</option>
+                                    <option value="16">16</option>
+                                    <option value="20" selected="">20</option>
+                                    <option value="24">24</option>
+                                    <option value="32">32</option>
+                                </select>
+                            </label>
+                            <label class="zectrix-push-option">
+                                页码 <select id="zectrix-text-page">
+                                    <option value="">不持久化</option>
+                                    <option value="1">1</option>
+                                    <option value="2">2</option>
+                                    <option value="3">3</option>
+                                    <option value="4">4</option>
+                                    <option value="5">5</option>
+                                </select>
+                            </label>
+                        </div>
+                        <button class="zectrix-push-submit" id="zectrix-push-text">推送文本</button>
+                    </div>
+                </section>
+
             </div>
-        </div>
-                    </div>
-
-                    <!-- Push Tab -->
-                    <div class="zectrix-tab-panel" data-panel="push">
-                        <div class="zectrix-panel-header">
-                            <h3>墨水屏推送</h3>
-                        </div>
-                        <div class="zectrix-push-grid">
-                            <div class="zectrix-push-card">
-                                <h4><svg class="sf-icon"><use href="#ic-photo"></use></svg> 推送图片</h4>
-                                <label class="zectrix-push-file-label" id="zectrix-image-label">
-                                    <svg class="sf-icon"><use href="#ic-folder-plus"></use></svg>
-                                    <span>点击选择图片（≤2MB，最多5张）</span>
-                                    <input type="file" id="zectrix-image-input" accept="image/*" multiple="">
-                                </label>
-                                <div class="zectrix-push-options">
-                                    <label class="zectrix-push-option">
-                                        <input type="checkbox" id="zectrix-dither" checked=""> 抖动算法
-                                    </label>
-                                    <label class="zectrix-push-option">
-                                        页码 <select id="zectrix-img-page">
-                                            <option value="">不持久化</option>
-                                            <option value="1">1</option>
-                                            <option value="2">2</option>
-                                            <option value="3">3</option>
-                                            <option value="4">4</option>
-                                            <option value="5">5</option>
-                                        </select>
-                                    </label>
-                                </div>
-                                <button class="zectrix-push-submit" id="zectrix-push-image">推送图片</button>
-                            </div>
-                            <div class="zectrix-push-card">
-                                <h4><svg class="sf-icon"><use href="#ic-doc"></use></svg> 推送文本</h4>
-                                <textarea id="zectrix-text-content" placeholder="输入要显示在墨水屏上的文本..."></textarea>
-                                <div class="zectrix-push-options">
-                                    <label class="zectrix-push-option">
-                                        字号 <select id="zectrix-font-size">
-                                            <option value="14">14</option>
-                                            <option value="16">16</option>
-                                            <option value="20" selected="">20</option>
-                                            <option value="24">24</option>
-                                            <option value="32">32</option>
-                                        </select>
-                                    </label>
-                                    <label class="zectrix-push-option">
-                                        页码 <select id="zectrix-text-page">
-                                            <option value="">不持久化</option>
-                                            <option value="1">1</option>
-                                            <option value="2">2</option>
-                                            <option value="3">3</option>
-                                            <option value="4">4</option>
-                                            <option value="5">5</option>
-                                        </select>
-                                    </label>
-                                </div>
-                                <button class="zectrix-push-submit" id="zectrix-push-text">推送文本</button>
-                            </div>
-                        </div>
-                    </div>
-                </main>
-            </div></div>
-
-        <!-- About Page -->
+        </div></div>
         <div id="about-page" class="page page-hidden">
             <section class="about-hero">
                 <div class="container">

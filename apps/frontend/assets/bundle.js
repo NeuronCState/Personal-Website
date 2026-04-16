@@ -10152,117 +10152,448 @@ console.log('[GQL] ✓ GraphQL client ready — urql-style caching enabled');
 // ========================================
 document.addEventListener('DOMContentLoaded', () => {
     // Zectrix Tab 切换
-    document.querySelectorAll('.zectrix-nav-item').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const tab = btn.dataset.tab;
-            document.querySelectorAll('.zectrix-nav-item').forEach(b => b.classList.remove('active'));
-            document.querySelectorAll('.zectrix-tab-panel').forEach(c => c.classList.remove('active'));
-            btn.classList.add('active');
-            const target = document.querySelector(`.zectrix-tab-panel[data-panel="${tab}"]`);
-            if (target) target.classList.add('active');
-        });
-    });
+    // ── Zectrix 三栏布局 — 完整 API 实现 ──
+    ;(function() {
+    const API_BASE = '/api/zectrix';
+    const zx = {
+        apiKey: localStorage.getItem('zectrix_api_key') || '',
+        devices: [],
+        todos: [],
+        selectedDevice: null,
+        bindToken: null,
+        selectedImages: [],
+        filter: 'all',
+        connected: false
+    };
 
-    // API Key 保存按钮
-    const apiKeySave = document.getElementById('zectrix-apikey-save');
-    if (apiKeySave) {
-        apiKeySave.addEventListener('click', () => {
-            const key = document.getElementById('zectrix-apikey')?.value.trim();
-            if (!key) return;
-            localStorage.setItem('zectrix_api_key', key);
-            apiKeySave.textContent = '已保存';
-            setTimeout(() => apiKeySave.textContent = '连接', 1500);
-        });
+    // ── 工具函数 ──
+    function apiHeaders() {
+        return {
+            'Content-Type': 'application/json',
+            'X-API-Key': zx.apiKey
+        };
     }
 
-    // 刷新设备按钮
-    const refreshBtn = document.getElementById('zectrix-refresh-devices');
-    if (refreshBtn) {
-        refreshBtn.addEventListener('click', () => {
-            refreshBtn.style.opacity = '0.6';
-            setTimeout(() => refreshBtn.style.opacity = '1', 1000);
-        });
+    async function apiGet(path) {
+        const res = await fetch(API_BASE + path, { headers: apiHeaders() });
+        if (res.status === 401 || res.status === 403) {
+            updateStatus('未连接', 'offline', 'API Key 无效');
+            zx.connected = false;
+            return null;
+        }
+        if (!res.ok) throw new Error(res.status);
+        return res.json();
     }
 
-    // 新建 Todo 按钮
-    const todoAdd = document.getElementById('zectrix-todo-add');
-    if (todoAdd) {
-        todoAdd.addEventListener('click', () => {
-            const input = document.getElementById('zectrix-todo-input');
-            if (!input || !input.value.trim()) return;
-            const list = document.getElementById('zectrix-todos');
-            if (list) {
-                const item = document.createElement('div');
-                item.className = 'zectrix-todo-item';
-                item.innerHTML = `
-                    <div class="zectrix-todo-checkbox" data-action="toggle"></div>
-                    <div class="zectrix-todo-body">
-                        <div class="zectrix-todo-title">${input.value.trim()}</div>
-                        <div class="zectrix-todo-meta"><span>${new Date().toLocaleDateString()}</span></div>
+    async function apiPost(path, body) {
+        const res = await fetch(API_BASE + path, {
+            method: 'POST',
+            headers: apiHeaders(),
+            body: JSON.stringify(body)
+        });
+        if (res.status === 401 || res.status === 403) { updateStatus('未连接', 'offline', 'API Key 无效'); return null; }
+        if (!res.ok) throw new Error(res.status);
+        return res.json();
+    }
+
+    async function apiPut(path, body) {
+        const res = await fetch(API_BASE + path, {
+            method: 'PUT',
+            headers: apiHeaders(),
+            body: JSON.stringify(body)
+        });
+        if (!res.ok) throw new Error(res.status);
+        return true;
+    }
+
+    async function apiDel(path) {
+        const res = await fetch(API_BASE + path, { method: 'DELETE', headers: apiHeaders() });
+        if (!res.ok) throw new Error(res.status);
+        return true;
+    }
+
+    function toast(msg) {
+        if (window.showToast) showToast(msg);
+        else alert(msg);
+    }
+
+    // ── 连接状态更新 ──
+    function updateStatus(text, cls, subtext) {
+        const dot = document.getElementById('zectrix-status-dot');
+        const txt = document.getElementById('zectrix-status-text');
+        if (dot) dot.className = 'zectrix-status-dot ' + (cls || 'offline');
+        if (txt) txt.textContent = subtext ? (text + ' · ' + subtext) : text;
+    }
+
+    // ── 设备列表渲染 ──
+    function renderDevices() {
+        const list = document.getElementById('zectrix-devices');
+        const empty = document.getElementById('zectrix-devices-empty');
+        const pushSel = document.getElementById('zectrix-push-device');
+        if (!list) return;
+        list.innerHTML = '';
+        if (!zx.devices || zx.devices.length === 0) {
+            if (empty) empty.style.display = '';
+            if (pushSel) pushSel.innerHTML = '<option>无可用设备</option>';
+            return;
+        }
+        if (empty) empty.style.display = 'none';
+        zx.devices.forEach(dev => {
+            const div = document.createElement('div');
+            div.className = 'zectrix-device-card' + (zx.selectedDevice === dev.id ? ' selected' : '');
+            div.dataset.id = dev.id;
+            div.innerHTML = `<div class="zectrix-device-alias">${dev.alias || dev.id}</div><div class="zectrix-device-id">${dev.id}</div><div class="zectrix-device-board">${dev.board || ''}</div>`;
+            div.addEventListener('click', () => selectDevice(dev.id));
+            list.appendChild(div);
+        });
+        if (pushSel) {
+            pushSel.innerHTML = '';
+            zx.devices.forEach(dev => {
+                const opt = document.createElement('option');
+                opt.value = dev.id;
+                opt.textContent = dev.alias || dev.id;
+                pushSel.appendChild(opt);
+            });
+        }
+    }
+
+    function selectDevice(id) {
+        zx.selectedDevice = id;
+        document.querySelectorAll('.zectrix-device-card').forEach(c => c.classList.toggle('selected', c.dataset.id === id));
+    }
+
+    // ── 待办列表渲染 ──
+    function renderTodos() {
+        const list = document.getElementById('zectrix-todos');
+        const empty = document.getElementById('zectrix-todos-empty');
+        if (!list) return;
+        list.innerHTML = '';
+        const filtered = zx.todos.filter(t => {
+            if (zx.filter === 'all') return true;
+            if (zx.filter === '0') return t.state === 0;
+            if (zx.filter === '1') return t.state === 1;
+            return true;
+        });
+        if (filtered.length === 0) {
+            if (empty) empty.style.display = '';
+            return;
+        }
+        if (empty) empty.style.display = 'none';
+        filtered.forEach(todo => {
+            const item = document.createElement('div');
+            item.className = 'zectrix-todo-item' + (todo.state === 1 ? ' completed' : '');
+            item.dataset.id = todo.id;
+            item.innerHTML = `
+                <div class="zectrix-todo-checkbox" data-action="toggle" title="${todo.state === 1 ? '标记未完成' : '标记完成'}"></div>
+                <div class="zectrix-todo-body">
+                    <div class="zectrix-todo-title">${todo.content}</div>
+                    <div class="zectrix-todo-meta">
+                        <span>📅 ${todo.date || new Date().toLocaleDateString()}</span>
+                        ${todo.priority ? `<span class="zectrix-todo-priority ${todo.priority}">⬤ ${todo.priority === 'high' ? '高' : todo.priority === 'low' ? '低' : '中'}</span>` : ''}
+                        ${todo.device_alias ? `<span>📱 ${todo.device_alias}</span>` : ''}
                     </div>
-                    <button class="zectrix-todo-delete" data-action="delete" title="删除">✕</button>
-                `;
-                list.appendChild(item);
-                input.value = '';
+                </div>
+                <button class="zectrix-todo-delete" data-action="delete" title="删除">✕</button>
+            `;
+            list.appendChild(item);
+        });
+    }
+
+    // ── 刷新设备列表 ──
+    async function loadDevices() {
+        if (!zx.apiKey) return;
+        try {
+            const data = await apiGet('/devices');
+            if (!data) return;
+            zx.devices = data.devices || data || [];
+            if (zx.devices.length > 0 && !zx.selectedDevice) {
+                zx.selectedDevice = zx.devices[0].id;
+            }
+            renderDevices();
+            updateStatus('已连接', 'online', zx.devices.length + ' 台设备');
+        } catch(e) { toast('加载设备失败'); }
+    }
+
+    // ── 加载待办列表 ──
+    async function loadTodos() {
+        if (!zx.apiKey) return;
+        try {
+            const data = await apiGet('/todos');
+            if (!data) return;
+            zx.todos = data.todos || data || [];
+            renderTodos();
+        } catch(e) { toast('加载待办失败'); }
+    }
+
+    // ── 连接按钮 ──
+    const connectBtn = document.getElementById('zectrix-connect-btn');
+    if (connectBtn) {
+        connectBtn.addEventListener('click', async () => {
+            const key = document.getElementById('zectrix-apikey')?.value.trim();
+            if (!key) { toast('请输入 API Key'); return; }
+            zx.apiKey = key;
+            localStorage.setItem('zectrix_api_key', key);
+            connectBtn.textContent = '连接中…';
+            updateStatus('连接中…', 'offline');
+            try {
+                const data = await apiGet('/devices');
+                if (!data) { connectBtn.textContent = '连接'; return; }
+                zx.connected = true;
+                zx.devices = data.devices || data || [];
+                if (zx.devices.length > 0) zx.selectedDevice = zx.devices[0].id;
+                renderDevices();
+                await loadTodos();
+                updateStatus('已连接', 'online', zx.devices.length + ' 台设备');
+                connectBtn.textContent = '已连接';
+                setTimeout(() => connectBtn.textContent = '连接', 2000);
+            } catch(e) {
+                toast('连接失败，请检查 API Key');
+                connectBtn.textContent = '连接';
+                updateStatus('未连接', 'offline');
             }
         });
     }
 
-    // Todo 筛选按钮
+    // ── 刷新设备 ──
+    const refreshBtn = document.getElementById('zectrix-refresh-devices');
+    if (refreshBtn) {
+        refreshBtn.addEventListener('click', () => {
+            if (!zx.apiKey) { toast('请先输入 API Key'); return; }
+            refreshBtn.style.opacity = '0.6';
+            loadDevices().finally(() => refreshBtn.style.opacity = '1');
+        });
+    }
+
+    // ── 绑定设备（显示 QR） ──
+    const showBindBtn = document.getElementById('zectrix-show-bind-btn');
+    const cancelBindBtn = document.getElementById('zectrix-cancel-bind-btn');
+    const bindQR = document.getElementById('zectrix-bind-qr');
+    const bindRow = document.getElementById('zectrix-bind-row');
+    const bindCanvas = document.getElementById('zectrix-bind-canvas');
+
+    if (showBindBtn) {
+        showBindBtn.addEventListener('click', async () => {
+            if (!zx.apiKey) { toast('请先输入 API Key'); return; }
+            bindRow.style.display = 'none';
+            bindQR.style.display = '';
+            try {
+                const data = await apiGet('/bind');
+                if (!data) return;
+                zx.bindToken = data.token || data.bind_token || data.qr_token;
+                if (zx.bindToken && window.QRCode) {
+                    // 使用内联 QRCode 库生成
+                    if (bindCanvas) {
+                        new QRCode(bindCanvas, { text: zx.bindToken, width: 200, height: 200 });
+                    }
+                } else if (zx.bindToken) {
+                    // 简单文本显示
+                    if (bindCanvas) bindCanvas.replaceWith(Object.assign(document.createElement('div'), {
+                        id: 'zectrix-bind-canvas', textContent: zx.bindToken, style: 'word-break:break-all;font-size:12px;'
+                    }));
+                }
+                // 每 30 秒刷新 token
+                zx._bindInterval = setInterval(async () => {
+                    const d = await apiGet('/bind');
+                    if (d && d.token) {
+                        zx.bindToken = d.token;
+                        if (bindCanvas) {
+                            bindCanvas.innerHTML = '';
+                            new QRCode(bindCanvas, { text: zx.bindToken, width: 200, height: 200 });
+                        }
+                    }
+                }, 30000);
+            } catch(e) { toast('获取绑定码失败'); }
+        });
+    }
+
+    if (cancelBindBtn) {
+        cancelBindBtn.addEventListener('click', () => {
+            bindQR.style.display = 'none';
+            bindRow.style.display = '';
+            if (zx._bindInterval) { clearInterval(zx._bindInterval); zx._bindInterval = null; }
+        });
+    }
+
+    // ── 新建待办 ──
+    const todoAddBtn = document.getElementById('zectrix-todo-add');
+    const todoInputRow = document.getElementById('zectrix-todo-form-container');
+    const todoInput = document.getElementById('zectrix-todo-input');
+
+    if (todoAddBtn) {
+        todoAddBtn.addEventListener('click', () => {
+            if (!zx.apiKey) { toast('请先连接 API'); return; }
+            if (todoInputRow) {
+                const shown = todoInputRow.style.display !== 'none';
+                if (shown) {
+                    // 提交
+                    submitTodo();
+                } else {
+                    todoInputRow.style.display = '';
+                    todoInput?.focus();
+                }
+            }
+        });
+    }
+
+    if (todoInput) {
+        todoInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') submitTodo();
+        });
+    }
+
+    async function submitTodo() {
+        const input = document.getElementById('zectrix-todo-input');
+        const text = input?.value.trim();
+        if (!text) return;
+        try {
+            const data = await apiPost('/todos', { content: text, state: 0 });
+            if (!data) return;
+            const todo = data.todo || data;
+            zx.todos.unshift(todo);
+            renderTodos();
+            if (input) input.value = '';
+        } catch(e) { toast('创建待办失败'); }
+    }
+
+    // ── 待办筛选 ──
     document.querySelectorAll('.zectrix-filter-btn').forEach(btn => {
         btn.addEventListener('click', () => {
-            const filter = btn.dataset.filter;
+            zx.filter = btn.dataset.filter;
             document.querySelectorAll('.zectrix-filter-btn').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
-            const items = document.querySelectorAll('#zectrix-todos .zectrix-todo-item');
-            items.forEach(item => {
-                if (filter === 'all') {
-                    item.style.display = '';
-                } else if (filter === '0') {
-                    item.classList.contains('completed') ? item.style.display = 'none' : item.style.display = '';
-                } else if (filter === '1') {
-                    item.classList.contains('completed') ? item.style.display = '' : item.style.display = 'none';
-                }
-            });
+            renderTodos();
         });
     });
 
-    // Todo 操作（事件代理）
-    document.addEventListener('click', (e) => {
+    // ── 待办操作（事件代理） ──
+    document.addEventListener('click', async (e) => {
         const toggle = e.target.closest('.zectrix-todo-checkbox[data-action="toggle"]');
         if (toggle) {
             const item = toggle.closest('.zectrix-todo-item');
-            if (item) item.classList.toggle('completed');
+            const id = item?.dataset.id;
+            if (!id) return;
+            const todo = zx.todos.find(t => String(t.id) === String(id));
+            if (!todo) return;
+            const newState = todo.state === 1 ? 0 : 1;
+            try {
+                await apiPut('/todos/' + id + '/state', { state: newState });
+                todo.state = newState;
+                renderTodos();
+            } catch(e) { toast('更新失败'); }
         }
         const del = e.target.closest('.zectrix-todo-delete[data-action="delete"]');
         if (del) {
             const item = del.closest('.zectrix-todo-item');
-            if (item) item.remove();
+            const id = item?.dataset.id;
+            if (!id) return;
+            try {
+                await apiDel('/todos/' + id);
+                zx.todos = zx.todos.filter(t => String(t.id) !== String(id));
+                renderTodos();
+            } catch(e) { toast('删除失败'); }
         }
     });
 
-    // 推送按钮
-    const pushImage = document.getElementById('zectrix-push-image');
-    if (pushImage) {
-        pushImage.addEventListener('click', () => {
-            const input = document.createElement('input');
-            input.type = 'file';
-            input.accept = 'image/*';
-            input.onchange = () => {
-                if (input.files?.[0]) alert('图片推送: ' + input.files[0].name);
-            };
-            input.click();
+    // ── 图片选择 ──
+    const imageInput = document.getElementById('zectrix-image-input');
+    const imageHint = document.getElementById('zectrix-image-hint');
+    const selectedFiles = document.getElementById('zectrix-selected-files');
+
+    if (imageInput) {
+        imageInput.addEventListener('change', () => {
+            zx.selectedImages = Array.from(imageInput.files || []).slice(0, 5);
+            if (selectedFiles) {
+                selectedFiles.innerHTML = '';
+                zx.selectedImages.forEach(f => {
+                    const d = document.createElement('div');
+                    d.className = 'zectrix-selected-file';
+                    d.textContent = f.name + ' (' + (f.size/1024).toFixed(1) + 'KB)';
+                    selectedFiles.appendChild(d);
+                });
+            }
+            if (imageHint) imageHint.textContent = zx.selectedImages.length > 0
+                ? '已选 ' + zx.selectedImages.length + ' 张图片'
+                : '点击选择图片（≤2MB，最多5张）';
         });
     }
 
-    const pushText = document.getElementById('zectrix-push-text');
-    if (pushText) {
-        pushText.addEventListener('click', () => {
+    // ── 推送图片 ──
+    const pushImageBtn = document.getElementById('zectrix-push-image');
+    if (pushImageBtn) {
+        pushImageBtn.addEventListener('click', async () => {
+            if (!zx.apiKey) { toast('请先连接 API'); return; }
+            if (zx.selectedImages.length === 0) { toast('请先选择图片'); return; }
+            const deviceId = document.getElementById('zectrix-push-device')?.value || zx.selectedDevice;
+            if (!deviceId) { toast('请选择目标设备'); return; }
+            const dither = document.getElementById('zectrix-dither')?.checked ? 1 : 0;
+            const page = document.getElementById('zectrix-img-page')?.value;
+            pushImageBtn.disabled = true;
+            pushImageBtn.textContent = '推送中…';
+            try {
+                for (const file of zx.selectedImages) {
+                    if (file.size > 2 * 1024 * 1024) { toast('图片 ' + file.name + ' 超过 2MB'); continue; }
+                    const base64 = await fileToBase64(file);
+                    await apiPost('/push/image', {
+                        device_id: deviceId,
+                        image: base64,
+                        dither,
+                        ...(page ? { page: parseInt(page) } : {})
+                    });
+                }
+                toast('图片推送成功');
+                zx.selectedImages = [];
+                if (imageInput) imageInput.value = '';
+                if (selectedFiles) selectedFiles.innerHTML = '';
+                if (imageHint) imageHint.textContent = '点击选择图片（≤2MB，最多5张）';
+            } catch(e) { toast('推送失败'); }
+            finally { pushImageBtn.disabled = false; pushImageBtn.textContent = '推送图片'; }
+        });
+    }
+
+    // ── 推送文本 ──
+    const pushTextBtn = document.getElementById('zectrix-push-text');
+    if (pushTextBtn) {
+        pushTextBtn.addEventListener('click', async () => {
+            if (!zx.apiKey) { toast('请先连接 API'); return; }
             const text = document.getElementById('zectrix-text-content')?.value.trim();
-            if (!text) return;
-            alert('文本推送: ' + text);
+            if (!text) { toast('请输入文本内容'); return; }
+            const deviceId = document.getElementById('zectrix-push-device')?.value || zx.selectedDevice;
+            if (!deviceId) { toast('请选择目标设备'); return; }
+            const fontSize = parseInt(document.getElementById('zectrix-font-size')?.value || '20');
+            const page = document.getElementById('zectrix-text-page')?.value;
+            pushTextBtn.disabled = true;
+            pushTextBtn.textContent = '推送中…';
+            try {
+                await apiPost('/push/text', {
+                    device_id: deviceId,
+                    content: text,
+                    font_size: fontSize,
+                    ...(page ? { page: parseInt(page) } : {})
+                });
+                toast('文本推送成功');
+            } catch(e) { toast('推送失败'); }
+            finally { pushTextBtn.disabled = false; pushTextBtn.textContent = '推送文本'; }
         });
     }
-});
 
-})();
+    // ── 文件转 Base64 ──
+    function fileToBase64(file) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result.split(',')[1]);
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+        });
+    }
+
+    // ── 自动初始化 ──
+    if (zx.apiKey) {
+        document.getElementById('zectrix-apikey').value = zx.apiKey;
+        updateStatus('连接中…', 'offline');
+        loadDevices();
+        loadTodos();
+    } else {
+        updateStatus('未连接', 'offline', '输入 API Key');
+    }
+
+    })();

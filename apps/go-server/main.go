@@ -151,6 +151,19 @@ func main() {
 	// 系统监控 / 日志
 	// ══════════════════════════════
 	mux.HandleFunc("GET /api/system/stats", handleSystemStats)
+
+	// ══════════════════════════════
+	// Zectrix 墨水屏路由
+	// ══════════════════════════════
+	mux.HandleFunc("GET /api/zectrix/devices", handleZectrixDevices)
+	mux.HandleFunc("GET /api/zectrix/bind", handleZectrixBind)
+	mux.HandleFunc("GET /api/zectrix/todos", handleZectrixTodos)
+	mux.HandleFunc("POST /api/zectrix/todos", handleZectrixTodoAdd)
+	mux.HandleFunc("PUT /api/zectrix/todos/{id}/state", handleZectrixTodoState)
+	mux.HandleFunc("DELETE /api/zectrix/todos/{id}", handleZectrixTodoDelete)
+	mux.HandleFunc("POST /api/zectrix/push/text", handleZectrixPushText)
+	mux.HandleFunc("POST /api/zectrix/push/image", handleZectrixPushImage)
+
 	mux.HandleFunc("GET /api/csrf-token", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		token := generateCSRFToken()
