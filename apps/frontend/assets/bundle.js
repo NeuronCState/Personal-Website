@@ -2996,7 +2996,7 @@ function yibanAutoJoinInIframe(iframe, inviteCode) {
                 // 没有利用率数据（Apple M4 等集成 GPU，nvidia-smi 无数据）
                 setGaugeIfChanged('gauge-power', 0);
                 _setGaugeCounter('gauge-power-val', '--');
-                // 不显示无意义的 fallback GPU 名字
+                setTextIfChanged('gauge-power-sub', ''); // M4 集成 GPU，不显示误导文字
             }
 
             // Gauge value counters — use CSS @property animation if available
@@ -3018,12 +3018,15 @@ function yibanAutoJoinInIframe(iframe, inviteCode) {
             pushSparkValue(d.net_down_speed || 0);
             drawSparkline();
 
-            // Temperature (SOC — from powermetrics thermal pressure, estimated Celsius)
-            const socTemp = d.soc_temp;
-            if (socTemp !== null && socTemp !== undefined) {
-                setTextIfChanged('temp-soc', socTemp + '°C');
+            // Temperature (SOC — from powermetrics thermal pressure level)
+            const socLevel = d.soc_temp_level;
+            if (socLevel !== null && socLevel !== undefined) {
+                // Map thermal pressure level to a display value and bar width
+                const levelMap = { 'Nominal': ['正常', 25], 'Fair': ['轻度', 50], 'Serious': ['较高', 75], 'Critical': ['危险', 100] };
+                const [label, barPct] = levelMap[socLevel] || [socLevel, 0];
+                setTextIfChanged('temp-soc', label);
                 const socBar = document.getElementById('temp-soc-bar');
-                if (socBar) socBar.style.width = Math.min(socTemp, 100) + '%';
+                if (socBar) socBar.style.width = barPct + '%';
             } else {
                 setTextIfChanged('temp-soc', 'N/A');
             }
