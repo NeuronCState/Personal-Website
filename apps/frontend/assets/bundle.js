@@ -2951,8 +2951,11 @@ function yibanAutoJoinInIframe(iframe, inviteCode) {
 
     async function refreshData() {
         try {
+            const errDiv = document.getElementById('monitor-error');
+            if (errDiv) errDiv.style.display = 'none';
+
             const res = await fetch(`${API}/api/system/stats`, { cache: 'no-store' });
-            if (!res.ok) throw new Error('API error');
+            if (!res.ok) throw new Error('HTTP ' + res.status + ': ' + res.statusText);
             const d = await res.json();
 
             // 系统信息栏（只设置一次即可，后续如有变化也会更新）
@@ -3067,6 +3070,11 @@ function yibanAutoJoinInIframe(iframe, inviteCode) {
 
         } catch (err) {
             console.warn('[Monitor] 获取系统数据失败:', err.message);
+            const errDiv = document.getElementById('monitor-error');
+            if (errDiv) {
+                errDiv.style.display = '';
+                errDiv.textContent = '数据加载失败: ' + err.message;
+            }
         }
     }
 
