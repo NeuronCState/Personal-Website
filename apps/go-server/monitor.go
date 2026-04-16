@@ -237,10 +237,11 @@ func getPowerMetrics() map[string]interface{} {
 		return nil
 	}
 	lines := strings.Split(string(out), "\n")
-	var cpuPW, gpuPW, anePW float64
+	var cpuPW, gpuPW, anePW, combinedPW float64
 	cpuRe := regexp.MustCompile(`(?i)cpu power:\s*(\d+)\s*mW`)
 	gpuRe := regexp.MustCompile(`(?i)gpu power:\s*(\d+)\s*mW`)
 	aneRe := regexp.MustCompile(`(?i)ane power:\s*(\d+)\s*mW`)
+	combinedRe := regexp.MustCompile(`(?i)combined power.*:\s*(\d+)\s*mW`)
 	for _, line := range lines {
 		if m := cpuRe.FindStringSubmatch(line); len(m) == 2 {
 			if v, err := strconv.ParseFloat(m[1], 64); err == nil {
@@ -257,10 +258,20 @@ func getPowerMetrics() map[string]interface{} {
 				anePW = v
 			}
 		}
+		if m := combinedRe.FindStringSubmatch(line); len(m) == 2 {
+			if v, err := strconv.ParseFloat(m[1], 64); err == nil {
+				combinedPW = v
+			}
+		}
 	}
 	// mW → W
+	// 优先使用 Combined Power（CPU+GPU+ANE 总和），fallback 到各自求和
+	totalPW := combinedPW
+	if totalPW == 0 {
+		totalPW = cpuPW + gpuPW + anePW
+	}
 	result := map[string]interface{}{
-		"total": math.Round((cpuPW+gpuPW+anePW)/10) / 100,
+		"total": math.Round(totalPW/10) / 100,
 		"cpu":   math.Round(cpuPW/10) / 100,
 		"gpu":   math.Round(gpuPW/10) / 100,
 		"ane":   math.Round(anePW/10) / 100,

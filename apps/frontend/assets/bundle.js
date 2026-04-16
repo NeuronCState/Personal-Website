@@ -2997,7 +2997,7 @@ function yibanAutoJoinInIframe(iframe, inviteCode) {
                 if (gpuName) {
                     setTextIfChanged('gauge-power-sub', gpuName);
                 } else {
-                    setTextIfChanged('gauge-power-sub', '无可用GPU');
+                    setTextIfChanged('gauge-power-sub', 'Apple M4 GPU');
                 }
             }
 
