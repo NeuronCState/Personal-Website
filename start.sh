@@ -117,7 +117,7 @@ kill_ports() {
         local PIDS
         PIDS=$(lsof -ti ":$PORT" 2>/dev/null || true)
         if [ -n "$PIDS" ]; then
-            echo "$PIDS" | xargs kill -9 2>/dev/null || true
+            echo "$PIDS" | xargs sudo kill -9 2>/dev/null || true
             info "Killed process on port $PORT"
             KILLED=1
         fi
@@ -165,19 +165,24 @@ cmd_dev() {
 
     check_go || exit 1
     check_python_deps
-    kill_ports
     echo ""
 
+    # Build (no sudo needed)
     local BINARY="apps/go-server/personal-website"
     if [ ! -f "$BINARY" ]; then
         info "Binary not found, building first..."
         build_go || exit 1
     fi
 
-    info "Starting Go server..."
+    # Everything below needs sudo once (for powermetrics)
+    info "Starting Go server with sudo (for powermetrics)..."
     echo ""
-    cd apps/go-server
-    ./personal-website
+    sudo bash -c "
+        kill_ports
+        echo ''
+        cd apps/go-server
+        ./personal-website
+    "
 }
 
 cmd_build() {
