@@ -10253,7 +10253,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const pushText = document.getElementById('zectrix-push-text');
     if (pushText) {
         pushText.addEventListener('click', () => {
-            const text = document.getElementById('zectrix-push-text-input')?.value.trim();
+            const text = document.getElementById('zectrix-text-content')?.value.trim();
             if (!text) return;
             alert('文本推送: ' + text);
         });
