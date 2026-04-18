@@ -23,10 +23,9 @@ TEST_STUDENT_ID = os.environ.get("TEST_STUDENT_ID", "")
 TEACH_PASSWORD = os.environ.get("TEST_TEACH_PASS", "")
 
 # ── 项目路径 ─────────────────────────────────────────────
-PROJECT_ROOT = os.environ.get(
-    "PROJECT_ROOT",
-    os.path.dirname(os.path.abspath(__file__))
-)
+# __file__ is conftest.py inside tests/ → go up one level
+_TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.environ.get("PROJECT_ROOT", os.path.dirname(_TESTS_DIR))
 GO_SERVER_DIR = os.path.join(PROJECT_ROOT, "apps", "go-server")
 
 
