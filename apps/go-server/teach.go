@@ -22,6 +22,8 @@ import (
 	"github.com/PuerkitoBio/goquery"
 	"golang.org/x/text/encoding/simplifiedchinese"
 	"golang.org/x/text/transform"
+	"personal-website/tools"
+	"personal-website/models"
 )
 
 // ══════════════════════════════════════════
@@ -1422,13 +1424,13 @@ func handleTeachQuickLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	uid := ResolveToken(token)
+	uid := tools.ResolveToken(token)
 	if uid == nil {
 		jsonError(w, 401, "无效令牌，请重新登录站点")
 		return
 	}
 
-	user, err := GetUserByID(*uid)
+	user, err := models.GetUserByID(DB, *uid)
 	if err != nil || user == nil {
 		jsonError(w, 404, "用户不存在")
 		return

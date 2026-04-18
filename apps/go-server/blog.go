@@ -12,6 +12,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"personal-website/tools"
+	"personal-website/models"
 )
 
 // ── 分类定义 ──
@@ -381,7 +384,7 @@ func handleCreateComment(w http.ResponseWriter, r *http.Request) {
 			if rAnon {
 				replyToName = "匿名用户"
 			} else if rAuthorID != nil {
-				ru, _ := GetUserByID(*rAuthorID)
+				ru, _ := models.GetUserByID(DB, *rAuthorID)
 				if ru != nil {
 					replyToName = nvl(ru.RealName, ru.Username)
 				}
@@ -503,7 +506,7 @@ func handleCreateArticle(w http.ResponseWriter, r *http.Request) {
 
 	data := readJSON(r)
 	title := getStr(data, "title")
-	htmlContent := SanitizeBlogContent(getStr(data, "html_content"))
+	htmlContent := tools.SanitizeBlogContent(getStr(data, "html_content"))
 	category := getStr(data, "category")
 	attachments := getStr(data, "attachments")
 

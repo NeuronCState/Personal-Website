@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
+	"personal-website/tools"
+	"personal-website/models"
 )
 
 // ══════════════════════════════════════════
@@ -30,7 +32,7 @@ func handleRegister(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 检查是否已注册
-	existing, _ := GetUserByUsername(studentID)
+	existing, _ := models.GetUserByUsername(DB, studentID)
 	if existing != nil {
 		jsonError(w, 400, "该学号已注册，请直接登录")
 		return
@@ -59,8 +61,8 @@ func handleRegister(w http.ResponseWriter, r *http.Request) {
 	hash, _ := bcrypt.GenerateFromPassword([]byte(webvpnPassword), bcrypt.DefaultCost)
 
 	// 加密存储凭证（ AES-256-GCM）
-	encWebVPN, _ := Encrypt(webvpnPassword)
-	encTeach, _ := Encrypt(teachPassword)
+	encWebVPN, _ := tools.Encrypt(webvpnPassword)
+	encTeach, _ := tools.Encrypt(teachPassword)
 
 	now := time.Now()
 	res, err := DB.Exec(`INSERT INTO users (username, email, real_name, password_hash,
@@ -76,8 +78,8 @@ func handleRegister(w http.ResponseWriter, r *http.Request) {
 	}
 	uid64, _ := res.LastInsertId()
 	uid := int(uid64)
-	user, _ := GetUserByID(uid)
-	token := GenerateToken(uid)
+	user, _ := models.GetUserByID(DB, uid)
+	token := tools.GenerateToken(uid)
 
 	jsonOK(w, map[string]interface{}{
 		"success": true,
@@ -102,7 +104,7 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := GetUserByUsername(studentID)
+	user, err := models.GetUserByUsername(DB, studentID)
 	if err != nil || user == nil {
 		jsonError(w, 401, "该学号未注册，请先注册")
 		return
@@ -115,7 +117,7 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token := GenerateToken(user.ID)
+	token := tools.GenerateToken(user.ID)
 	jsonOK(w, map[string]interface{}{
 		"success": true,
 		"message": "登录成功",
@@ -208,7 +210,7 @@ func handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, _ = GetUserByID(user.ID) // 刷新
+	user, _ = models.GetUserByID(DB, user.ID) // 刷新
 	jsonOK(w, map[string]interface{}{
 		"success": true,
 		"message": "资料已更新",
@@ -270,7 +272,7 @@ func handleUserPublicInfo(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, 400, "无效用户ID")
 		return
 	}
-	user, err := GetUserByID(id)
+	user, err := models.GetUserByID(DB, id)
 	if err != nil || user == nil {
 		jsonError(w, 404, "用户不存在")
 		return
@@ -303,7 +305,7 @@ func handleUserPublicInfo(w http.ResponseWriter, r *http.Request) {
 
 func handleGetUser(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.Atoi(r.PathValue("id"))
-	user, err := GetUserByID(id)
+	user, err := models.GetUserByID(DB, id)
 	if err != nil {
 		jsonError(w, 404, "用户不存在")
 		return
@@ -313,7 +315,7 @@ func handleGetUser(w http.ResponseWriter, r *http.Request) {
 
 func handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.Atoi(r.PathValue("id"))
-	user, err := GetUserByID(id)
+	user, err := models.GetUserByID(DB, id)
 	if err != nil || user == nil {
 		jsonError(w, 404, "用户不存在")
 		return
@@ -324,7 +326,7 @@ func handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 			DB.Exec(fmt.Sprintf("UPDATE users SET %s = ? WHERE id = ?", field), val, id)
 		}
 	}
-	user, _ = GetUserByID(id)
+	user, _ = models.GetUserByID(DB, id)
 	jsonOK(w, map[string]interface{}{
 		"message": "用户信息已更新",
 		"user":    user.ToDict(false),
@@ -333,7 +335,7 @@ func handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 
 func handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.Atoi(r.PathValue("id"))
-	_, err := GetUserByID(id)
+	_, err := models.GetUserByID(DB, id)
 	if err != nil {
 		jsonError(w, 404, "用户不存在")
 		return
@@ -372,7 +374,7 @@ func handleListUsers(w http.ResponseWriter, r *http.Request) {
 
 	users := []map[string]interface{}{}
 	for _, uid := range uids {
-		u, _ := GetUserByID(uid)
+		u, _ := models.GetUserByID(DB, uid)
 		if u != nil {
 			users = append(users, u.ToDict(false))
 		}
