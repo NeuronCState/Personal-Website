@@ -117,12 +117,9 @@ def test_route_contract(route: dict, user: TestUser) -> TestSuite:
         try:
             status, headers, body = make_request("GET", path, token=token)
             suite.add(f"GET-响应", status in (200, 401), f"状态: {status}")
-            suite.add(f"GET-是JSON", isinstance(body, dict),
-                      f"type: {type(body).__name__}")
-            # 有效的 JSON 响应（dict 或 list）即为格式正确
-            # 不强制要求特定字段存在 —— 业务响应格式多样
-            is_valid = isinstance(body, (dict, list)) and body is not None
-            suite.add(f"GET-API格式", is_valid, f"type: {type(body).__name__}")
+            # list 或 dict 都是合法 JSON 响应
+            is_json = isinstance(body, (dict, list))
+            suite.add(f"GET-是JSON", is_json, f"type: {type(body).__name__}")
         except Exception as e:
             suite.add(f"GET-响应", False, str(e)[:60])
 

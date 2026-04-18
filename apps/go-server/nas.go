@@ -375,7 +375,7 @@ func handleNASDownload(w http.ResponseWriter, r *http.Request) {
 	userID := *userIDPtr
 
 	var username string
-	DB.QueryRow("SELECT username FROM users WHERE id=?", userID).Scan(&username)
+	DB().QueryRow("SELECT username FROM users WHERE id=?", userID).Scan(&username)
 	if username == "" {
 		jsonError(w, 401, "用户不存在")
 		return

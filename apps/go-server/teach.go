@@ -1431,7 +1431,7 @@ func handleTeachQuickLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := models.GetUserByID(DB, *uid)
+	user, err := models.GetUserByID(DB(), *uid)
 	if err != nil || user == nil {
 		jsonError(w, 404, "用户不存在")
 		return

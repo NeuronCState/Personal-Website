@@ -73,7 +73,7 @@ func handleGetCategories(w http.ResponseWriter, r *http.Request) {
 	result := []map[string]interface{}{}
 	for key, label := range CATEGORIES {
 		var count int
-		DB.QueryRow("SELECT COUNT(*) FROM posts WHERE category = ? AND post_type = 'wall'", key).Scan(&count)
+		DB().QueryRow("SELECT COUNT(*) FROM posts WHERE category = ? AND post_type = 'wall'", key).Scan(&count)
 		result = append(result, map[string]interface{}{"key": key, "label": label, "count": count})
 	}
 	jsonOK(w, result)
@@ -92,13 +92,13 @@ func handleCategoryStats(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var totalPosts, totalLikes, totalViews, todayNew, totalComments int
-	DB.QueryRow("SELECT COUNT(*) FROM posts WHERE category = ? AND post_type = 'wall'", category).Scan(&totalPosts)
-	DB.QueryRow("SELECT COALESCE(SUM(likes),0) FROM posts WHERE category = ? AND post_type = 'wall'", category).Scan(&totalLikes)
-	DB.QueryRow("SELECT COALESCE(SUM(views),0) FROM posts WHERE category = ? AND post_type = 'wall'", category).Scan(&totalViews)
+	DB().QueryRow("SELECT COUNT(*) FROM posts WHERE category = ? AND post_type = 'wall'", category).Scan(&totalPosts)
+	DB().QueryRow("SELECT COALESCE(SUM(likes),0) FROM posts WHERE category = ? AND post_type = 'wall'", category).Scan(&totalLikes)
+	DB().QueryRow("SELECT COALESCE(SUM(views),0) FROM posts WHERE category = ? AND post_type = 'wall'", category).Scan(&totalViews)
 
 	todayStart := time.Now().UTC().Truncate(24 * time.Hour)
-	DB.QueryRow("SELECT COUNT(*) FROM posts WHERE category = ? AND created_at >= ?", category, todayStart).Scan(&todayNew)
-	DB.QueryRow(`SELECT COUNT(*) FROM comments c JOIN posts p ON c.post_id = p.id WHERE p.category = ?`, category).Scan(&totalComments)
+	DB().QueryRow("SELECT COUNT(*) FROM posts WHERE category = ? AND created_at >= ?", category, todayStart).Scan(&todayNew)
+	DB().QueryRow(`SELECT COUNT(*) FROM comments c JOIN posts p ON c.post_id = p.id WHERE p.category = ?`, category).Scan(&totalComments)
 
 	jsonOK(w, map[string]interface{}{
 		"category":       category,
@@ -150,10 +150,10 @@ func handleGetPosts(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var total int
-	DB.QueryRow("SELECT COUNT(*) FROM posts WHERE "+where, args...).Scan(&total)
+	DB().QueryRow("SELECT COUNT(*) FROM posts WHERE "+where, args...).Scan(&total)
 
 	args = append(args, perPage, (page-1)*perPage)
-	rows, _ := DB.Query("SELECT id FROM posts WHERE "+where+" ORDER BY created_at DESC LIMIT ? OFFSET ?", args...)
+	rows, _ := DB().Query("SELECT id FROM posts WHERE "+where+" ORDER BY created_at DESC LIMIT ? OFFSET ?", args...)
 
 	// 先收集所有 ID，关闭 rows 后再逐个查询，避免嵌套查询死锁
 	var ids []int
@@ -193,12 +193,12 @@ func handleGetPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// 浏览量 +1
-	DB.Exec("UPDATE posts SET views = views + 1 WHERE id = ?", id)
+	DB().Exec("UPDATE posts SET views = views + 1 WHERE id = ?", id)
 	p.Views++
 
 	d := PostToDict(p)
 	// 附带评论 — 先收集再转换，避免嵌套查询死锁
-	rows, _ := DB.Query(`SELECT id, post_id, content, author_id, is_anonymous,
+	rows, _ := DB().Query(`SELECT id, post_id, content, author_id, is_anonymous,
 		reply_to_id, COALESCE(reply_to_name,''), created_at
 		FROM comments WHERE post_id = ? ORDER BY created_at ASC`, id)
 	var rawComments []*Comment
@@ -250,7 +250,7 @@ func handleCreatePost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	device := DetectDevice(r.Header.Get("User-Agent"))
-	res, err := DB.Exec(`INSERT INTO posts (content, category, author_id, is_anonymous, device, likes, views, created_at)
+	res, err := DB().Exec(`INSERT INTO posts (content, category, author_id, is_anonymous, device, likes, views, created_at)
 		VALUES (?, ?, ?, ?, ?, 0, 0, ?)`, content, category, user.ID, isAnonymous, device, time.Now())
 	if err != nil {
 		jsonError(w, 500, err.Error())
@@ -283,8 +283,8 @@ func handleDeletePost(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, 403, "无权删除")
 		return
 	}
-	DB.Exec("DELETE FROM comments WHERE post_id = ?", id)
-	DB.Exec("DELETE FROM posts WHERE id = ?", id)
+	DB().Exec("DELETE FROM comments WHERE post_id = ?", id)
+	DB().Exec("DELETE FROM posts WHERE id = ?", id)
 	jsonOK(w, map[string]interface{}{"message": "已删除"})
 }
 
@@ -311,7 +311,7 @@ func handleLikePost(w http.ResponseWriter, r *http.Request) {
 	likeRecords[key] = true
 	likeRecordsLock.Unlock()
 
-	DB.Exec("UPDATE posts SET likes = likes + 1 WHERE id = ?", id)
+	DB().Exec("UPDATE posts SET likes = likes + 1 WHERE id = ?", id)
 	jsonOK(w, map[string]interface{}{"likes": p.Likes + 1, "liked": true})
 }
 
@@ -321,7 +321,7 @@ func handleLikePost(w http.ResponseWriter, r *http.Request) {
 
 func handleGetComments(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.Atoi(r.PathValue("id"))
-	rows, _ := DB.Query(`SELECT id, post_id, content, author_id, is_anonymous,
+	rows, _ := DB().Query(`SELECT id, post_id, content, author_id, is_anonymous,
 		reply_to_id, COALESCE(reply_to_name,''), created_at
 		FROM comments WHERE post_id = ? ORDER BY created_at ASC`, id)
 	// 先收集再转换，避免嵌套查询死锁
@@ -379,12 +379,12 @@ func handleCreateComment(w http.ResponseWriter, r *http.Request) {
 		// 查询被回复的评论
 		var rAnon bool
 		var rAuthorID *int
-		err := DB.QueryRow("SELECT is_anonymous, author_id FROM comments WHERE id = ?", id).Scan(&rAnon, &rAuthorID)
+		err := DB().QueryRow("SELECT is_anonymous, author_id FROM comments WHERE id = ?", id).Scan(&rAnon, &rAuthorID)
 		if err == nil {
 			if rAnon {
 				replyToName = "匿名用户"
 			} else if rAuthorID != nil {
-				ru, _ := models.GetUserByID(DB, *rAuthorID)
+				ru, _ := models.GetUserByID(DB(), *rAuthorID)
 				if ru != nil {
 					replyToName = nvl(ru.RealName, ru.Username)
 				}
@@ -393,7 +393,7 @@ func handleCreateComment(w http.ResponseWriter, r *http.Request) {
 	}
 
 	now := time.Now()
-	res, err := DB.Exec(`INSERT INTO comments (post_id, content, author_id, is_anonymous,
+	res, err := DB().Exec(`INSERT INTO comments (post_id, content, author_id, is_anonymous,
 		reply_to_id, reply_to_name, created_at) VALUES (?,?,?,?,?,?,?)`,
 		postID, content, user.ID, isAnonymous, replyToID, replyToName, now)
 	if err != nil {
@@ -412,7 +412,7 @@ func handleCreateComment(w http.ResponseWriter, r *http.Request) {
 	// 通知
 	if replyToID != nil {
 		var replyAuthorID *int
-		DB.QueryRow("SELECT author_id FROM comments WHERE id = ?", *replyToID).Scan(&replyAuthorID)
+		DB().QueryRow("SELECT author_id FROM comments WHERE id = ?", *replyToID).Scan(&replyAuthorID)
 		if replyAuthorID != nil && *replyAuthorID != user.ID {
 			commenterName := "匿名用户"
 			if !isAnonymous {
@@ -422,7 +422,7 @@ func handleCreateComment(w http.ResponseWriter, r *http.Request) {
 			if len(preview) > 50 {
 				preview = preview[:50] + "…"
 			}
-			DB.Exec(`INSERT INTO notifications (user_id, type, content, source_user_name, post_id, comment_id, created_at)
+			DB().Exec(`INSERT INTO notifications (user_id, type, content, source_user_name, post_id, comment_id, created_at)
 				VALUES (?, 'reply', ?, ?, ?, ?, ?)`,
 				*replyAuthorID, preview, commenterName, postID, int(cid), now)
 		}
@@ -439,7 +439,7 @@ func handleGetBlogCategories(w http.ResponseWriter, r *http.Request) {
 	result := []map[string]interface{}{}
 	for key, label := range BLOG_CATEGORIES {
 		var count int
-		DB.QueryRow("SELECT COUNT(*) FROM posts WHERE post_type = 'blog' AND category = ?", key).Scan(&count)
+		DB().QueryRow("SELECT COUNT(*) FROM posts WHERE post_type = 'blog' AND category = ?", key).Scan(&count)
 		result = append(result, map[string]interface{}{"key": key, "label": label, "count": count})
 	}
 	jsonOK(w, result)
@@ -465,10 +465,10 @@ func handleGetArticles(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var total int
-	DB.QueryRow("SELECT COUNT(*) FROM posts WHERE "+where, args...).Scan(&total)
+	DB().QueryRow("SELECT COUNT(*) FROM posts WHERE "+where, args...).Scan(&total)
 
 	args = append(args, perPage, (page-1)*perPage)
-	rows, _ := DB.Query("SELECT id FROM posts WHERE "+where+" ORDER BY created_at DESC LIMIT ? OFFSET ?", args...)
+	rows, _ := DB().Query("SELECT id FROM posts WHERE "+where+" ORDER BY created_at DESC LIMIT ? OFFSET ?", args...)
 
 	// 先收集所有 ID，关闭 rows 后再逐个查询，避免嵌套查询死锁
 	var ids []int
@@ -538,7 +538,7 @@ func handleCreateArticle(w http.ResponseWriter, r *http.Request) {
 	}
 
 	now := time.Now()
-	res, err := DB.Exec(`INSERT INTO posts (content, category, post_type, title, html_content,
+	res, err := DB().Exec(`INSERT INTO posts (content, category, post_type, title, html_content,
 		attachments, author_id, is_anonymous, likes, views, created_at)
 		VALUES (?, ?, 'blog', ?, ?, ?, ?, 0, 0, 0, ?)`,
 		excerpt, category, title, htmlContent, attachments, user.ID, now)
@@ -563,7 +563,7 @@ func handleCreateArticle(w http.ResponseWriter, r *http.Request) {
 
 func handleGetNotifications(w http.ResponseWriter, r *http.Request) {
 	user := GetAuthUser(r)
-	rows, _ := DB.Query(`SELECT id, user_id, type, content, source_user_name,
+	rows, _ := DB().Query(`SELECT id, user_id, type, content, source_user_name,
 		post_id, comment_id, is_read, created_at
 		FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 50`, user.ID)
 	defer rows.Close()
@@ -586,7 +586,7 @@ func handleGetNotifications(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var unread int
-	DB.QueryRow("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0", user.ID).Scan(&unread)
+	DB().QueryRow("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0", user.ID).Scan(&unread)
 
 	jsonOK(w, map[string]interface{}{
 		"notifications": notifs,
@@ -598,9 +598,9 @@ func handleMarkNotificationsRead(w http.ResponseWriter, r *http.Request) {
 	user := GetAuthUser(r)
 	data := readJSON(r)
 	if id, ok := data["id"]; ok && id != nil {
-		DB.Exec("UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?", int(id.(float64)), user.ID)
+		DB().Exec("UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?", int(id.(float64)), user.ID)
 	} else {
-		DB.Exec("UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0", user.ID)
+		DB().Exec("UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0", user.ID)
 	}
 	jsonOK(w, map[string]interface{}{"success": true})
 }
@@ -608,7 +608,7 @@ func handleMarkNotificationsRead(w http.ResponseWriter, r *http.Request) {
 func handleUnreadCount(w http.ResponseWriter, r *http.Request) {
 	user := GetAuthUser(r)
 	var count int
-	DB.QueryRow("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0", user.ID).Scan(&count)
+	DB().QueryRow("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0", user.ID).Scan(&count)
 	jsonOK(w, map[string]interface{}{"unread_count": count})
 }
 
@@ -692,7 +692,7 @@ func handleSubmitFeedback(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var count int
-	DB.QueryRow("SELECT COUNT(*) FROM feedbacks WHERE user_id = ?", uid).Scan(&count)
+	DB().QueryRow("SELECT COUNT(*) FROM feedbacks WHERE user_id = ?", uid).Scan(&count)
 	if count >= feedbackMaxPerUser {
 		jsonError(w, 403, fmt.Sprintf("反馈已达上限（%d 条），感谢你的热心！", feedbackMaxPerUser))
 		return
@@ -711,7 +711,7 @@ func handleSubmitFeedback(w http.ResponseWriter, r *http.Request) {
 
 	device := DetectDevice(r.Header.Get("User-Agent"))
 	now := time.Now()
-	res, _ := DB.Exec(`INSERT INTO feedbacks (user_id, content, device, created_at) VALUES (?,?,?,?)`,
+	res, _ := DB().Exec(`INSERT INTO feedbacks (user_id, content, device, created_at) VALUES (?,?,?,?)`,
 		uid, content, device, now)
 
 	feedbackLastTimeLock.Lock()
@@ -736,7 +736,7 @@ func handleSubmitFeedback(w http.ResponseWriter, r *http.Request) {
 func handleFeedbackStatus(w http.ResponseWriter, r *http.Request) {
 	user := GetAuthUser(r)
 	var count int
-	DB.QueryRow("SELECT COUNT(*) FROM feedbacks WHERE user_id = ?", user.ID).Scan(&count)
+	DB().QueryRow("SELECT COUNT(*) FROM feedbacks WHERE user_id = ?", user.ID).Scan(&count)
 
 	feedbackLastTimeLock.Lock()
 	last := feedbackLastTime[user.ID]

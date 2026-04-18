@@ -33,7 +33,7 @@ func handleRegister(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 检查是否已注册
-	existing, _ := models.GetUserByUsername(DB, studentID)
+	existing, _ := models.GetUserByUsername(DB(), studentID)
 	if existing != nil {
 		jsonError(w, 400, "该学号已注册，请直接登录")
 		return
@@ -53,7 +53,7 @@ func handleRegister(w http.ResponseWriter, r *http.Request) {
 	// 真实姓名去重
 	displayName := realName
 	var sameCount int
-	DB.QueryRow("SELECT COUNT(*) FROM users WHERE real_name = ?", realName).Scan(&sameCount)
+	DB().QueryRow("SELECT COUNT(*) FROM users WHERE real_name = ?", realName).Scan(&sameCount)
 	if sameCount > 0 {
 		displayName = fmt.Sprintf("%s#%d", realName, sameCount+1)
 	}
@@ -66,7 +66,7 @@ func handleRegister(w http.ResponseWriter, r *http.Request) {
 	encTeach, _ := tools.Encrypt(teachPassword)
 
 	now := time.Now()
-	res, err := DB.Exec(`INSERT INTO users (username, email, real_name, password_hash,
+	res, err := DB().Exec(`INSERT INTO users (username, email, real_name, password_hash,
 		webvpn_password_plain, teach_password_plain, grade, major, is_verified,
 		created_at, updated_at, is_active, gender)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 1, '未设定')`,
@@ -79,7 +79,7 @@ func handleRegister(w http.ResponseWriter, r *http.Request) {
 	}
 	uid64, _ := res.LastInsertId()
 	uid := int(uid64)
-	user, _ := models.GetUserByID(DB, uid)
+	user, _ := models.GetUserByID(DB(), uid)
 	token := tools.GenerateToken(uid)
 
 	jsonOK(w, map[string]interface{}{
@@ -105,7 +105,7 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := models.GetUserByUsername(DB, studentID)
+	user, err := models.GetUserByUsername(DB(), studentID)
 	if err != nil || user == nil {
 		jsonError(w, 401, "该学号未注册，请先注册")
 		return
@@ -193,13 +193,13 @@ func handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 			}
 			if field == "nickname" && v != "" {
 				var dupID int
-				err := DB.QueryRow("SELECT id FROM users WHERE nickname = ? AND id != ?", v, user.ID).Scan(&dupID)
+				err := DB().QueryRow("SELECT id FROM users WHERE nickname = ? AND id != ?", v, user.ID).Scan(&dupID)
 				if err == nil {
 					jsonError(w, 409, fmt.Sprintf("昵称「%s」已被使用，请换一个", v))
 					return
 				}
 			}
-			_, err := DB.Exec(fmt.Sprintf("UPDATE users SET %s = ?, updated_at = ? WHERE id = ?", field), v, time.Now(), user.ID)
+			_, err := DB().Exec(fmt.Sprintf("UPDATE users SET %s = ?, updated_at = ? WHERE id = ?", field), v, time.Now(), user.ID)
 			if err == nil {
 				updated = append(updated, field)
 			}
@@ -211,7 +211,7 @@ func handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, _ = models.GetUserByID(DB, user.ID) // 刷新
+	user, _ = models.GetUserByID(DB(), user.ID) // 刷新
 	jsonOK(w, map[string]interface{}{
 		"success": true,
 		"message": "资料已更新",
@@ -253,7 +253,7 @@ func handleUploadAvatar(w http.ResponseWriter, r *http.Request) {
 	io.Copy(dst, file)
 
 	avatarURL := "/images/avatars/" + filename
-	DB.Exec("UPDATE users SET avatar_url = ?, updated_at = ? WHERE id = ?", avatarURL, time.Now(), user.ID)
+	DB().Exec("UPDATE users SET avatar_url = ?, updated_at = ? WHERE id = ?", avatarURL, time.Now(), user.ID)
 
 	jsonOK(w, map[string]interface{}{
 		"success":    true,
@@ -273,15 +273,15 @@ func handleUserPublicInfo(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, 400, "无效用户ID")
 		return
 	}
-	user, err := models.GetUserByID(DB, id)
+	user, err := models.GetUserByID(DB(), id)
 	if err != nil || user == nil {
 		jsonError(w, 404, "用户不存在")
 		return
 	}
 
 	var postCount, commentCount int
-	DB.QueryRow("SELECT COUNT(*) FROM posts WHERE author_id = ?", id).Scan(&postCount)
-	DB.QueryRow("SELECT COUNT(*) FROM comments WHERE author_id = ?", id).Scan(&commentCount)
+	DB().QueryRow("SELECT COUNT(*) FROM posts WHERE author_id = ?", id).Scan(&postCount)
+	DB().QueryRow("SELECT COUNT(*) FROM comments WHERE author_id = ?", id).Scan(&commentCount)
 
 	jsonOK(w, map[string]interface{}{
 		"success": true,
@@ -306,7 +306,7 @@ func handleUserPublicInfo(w http.ResponseWriter, r *http.Request) {
 
 func handleGetUser(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.Atoi(r.PathValue("id"))
-	user, err := models.GetUserByID(DB, id)
+	user, err := models.GetUserByID(DB(), id)
 	if err != nil {
 		jsonError(w, 404, "用户不存在")
 		return
@@ -316,7 +316,7 @@ func handleGetUser(w http.ResponseWriter, r *http.Request) {
 
 func handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.Atoi(r.PathValue("id"))
-	user, err := models.GetUserByID(DB, id)
+	user, err := models.GetUserByID(DB(), id)
 	if err != nil || user == nil {
 		jsonError(w, 404, "用户不存在")
 		return
@@ -324,10 +324,10 @@ func handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 	data := readJSON(r)
 	for _, field := range []string{"bio", "location", "github_url", "linkedin_url", "avatar_url"} {
 		if val, ok := data[field]; ok {
-			DB.Exec(fmt.Sprintf("UPDATE users SET %s = ? WHERE id = ?", field), val, id)
+			DB().Exec(fmt.Sprintf("UPDATE users SET %s = ? WHERE id = ?", field), val, id)
 		}
 	}
-	user, _ = models.GetUserByID(DB, id)
+	user, _ = models.GetUserByID(DB(), id)
 	jsonOK(w, map[string]interface{}{
 		"message": "用户信息已更新",
 		"user":    user.ToDict(false),
@@ -336,12 +336,12 @@ func handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 
 func handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.Atoi(r.PathValue("id"))
-	_, err := models.GetUserByID(DB, id)
+	_, err := models.GetUserByID(DB(), id)
 	if err != nil {
 		jsonError(w, 404, "用户不存在")
 		return
 	}
-	DB.Exec("DELETE FROM users WHERE id = ?", id)
+	DB().Exec("DELETE FROM users WHERE id = ?", id)
 	jsonOK(w, map[string]interface{}{"message": "用户已删除"})
 }
 
@@ -357,9 +357,9 @@ func handleListUsers(w http.ResponseWriter, r *http.Request) {
 	offset := (page - 1) * perPage
 
 	var total int
-	DB.QueryRow("SELECT COUNT(*) FROM users").Scan(&total)
+	DB().QueryRow("SELECT COUNT(*) FROM users").Scan(&total)
 
-	rows, err := DB.Query("SELECT id FROM users ORDER BY id LIMIT ? OFFSET ?", perPage, offset)
+	rows, err := DB().Query("SELECT id FROM users ORDER BY id LIMIT ? OFFSET ?", perPage, offset)
 	if err != nil {
 		jsonError(w, 500, err.Error())
 		return
@@ -375,7 +375,7 @@ func handleListUsers(w http.ResponseWriter, r *http.Request) {
 
 	users := []map[string]interface{}{}
 	for _, uid := range uids {
-		u, _ := models.GetUserByID(DB, uid)
+		u, _ := models.GetUserByID(DB(), uid)
 		if u != nil {
 			users = append(users, u.ToDict(false))
 		}
@@ -408,7 +408,7 @@ func VerifyStudentIdentity(studentID, webvpnPassword, teachPassword string) (rea
 // countUsersByField 计数辅助函数
 func countUsersByField(field, value string) int {
 	var count int
-	DB.QueryRow(fmt.Sprintf("SELECT COUNT(*) FROM users WHERE %s = ?", field), value).Scan(&count)
+	DB().QueryRow(fmt.Sprintf("SELECT COUNT(*) FROM users WHERE %s = ?", field), value).Scan(&count)
 	return count
 }
 

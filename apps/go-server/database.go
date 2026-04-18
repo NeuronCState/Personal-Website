@@ -4,6 +4,7 @@
 package main
 
 import (
+	"database/sql"
 	"personal-website/models"
 )
 
@@ -14,9 +15,10 @@ type Comment = models.Comment
 type Notification = models.Notification
 type Feedback = models.Feedback
 
-// DB is a package-level alias to models.DB.
-// All database operations should use models.DB directly.
-var DB = models.DB
+// DB() returns the current DB connection from models package.
+// Using a function avoids the init-order bug where "var DB = models.DB"
+// would capture nil at package initialization time.
+func DB() *sql.DB { return models.DB }
 
 // InitDB delegates to models.InitDB (for package main backward compat).
 func InitDB(projectRoot string) error {
@@ -25,17 +27,17 @@ func InitDB(projectRoot string) error {
 
 // GetPostByID delegates to models.GetPostByID.
 func GetPostByID(id int) (*Post, error) {
-	return models.GetPostByID(DB, id)
+	return models.GetPostByID(DB(), id)
 }
 
 // PostToDict delegates to models.PostToDict.
 func PostToDict(p *Post) map[string]interface{} {
-	return models.PostToDict(DB, p)
+	return models.PostToDict(DB(), p)
 }
 
 // CommentToDict delegates to models.CommentToDict.
 func CommentToDict(c *Comment) map[string]interface{} {
-	return models.CommentToDict(DB, c)
+	return models.CommentToDict(DB(), c)
 }
 
 // DetectDevice delegates to models.DetectDevice.

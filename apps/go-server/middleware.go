@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"personal-website/tools"
 	"personal-website/models"
+	"personal-website/tools"
 )
 
 // ══════════════════════════════════════════
@@ -214,7 +214,7 @@ func AuthRequired(next http.HandlerFunc) http.HandlerFunc {
 			jsonError(w, 401, "无效令牌")
 			return
 		}
-		user, err := models.GetUserByID(DB, *uid)
+		user, err := models.GetUserByID(DB(), *uid)
 		if err != nil || user == nil {
 			jsonError(w, 401, "用户不存在")
 			return

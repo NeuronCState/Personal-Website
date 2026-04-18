@@ -359,7 +359,7 @@ func initGraphQLResolvers() {
 		limit := argInt(args, "limit", 20)
 		offset := argInt(args, "offset", 0)
 
-		rows, err := DB.Query(`
+		rows, err := DB().Query(`
 			SELECT p.id, p.content, p.author_id, p.category, p.media, p.likes, p.created_at,
 			       u.username as author_name, u.avatar_url
 			FROM posts p LEFT JOIN users u ON p.author_id = u.id
@@ -393,7 +393,7 @@ func initGraphQLResolvers() {
 			return nil, fmt.Errorf("id is required")
 		}
 
-		row := DB.QueryRow(`
+		row := DB().QueryRow(`
 			SELECT p.id, p.content, p.author_id, p.category, p.media, p.likes, p.created_at,
 			       u.username as author_name, u.avatar_url
 			FROM posts p LEFT JOIN users u ON p.author_id = u.id
@@ -417,7 +417,7 @@ func initGraphQLResolvers() {
 			return nil, fmt.Errorf("postId is required")
 		}
 
-		rows, err := DB.Query(`
+		rows, err := DB().Query(`
 			SELECT c.id, c.content, c.author_id, c.created_at,
 			       u.username as author_name, u.avatar_url
 			FROM comments c LEFT JOIN users u ON c.author_id = u.id
@@ -445,7 +445,7 @@ func initGraphQLResolvers() {
 	})
 
 	registerQuery("categories", func(args map[string]interface{}, r *http.Request) (interface{}, error) {
-		rows, err := DB.Query(`SELECT DISTINCT category FROM posts ORDER BY category`)
+		rows, err := DB().Query(`SELECT DISTINCT category FROM posts ORDER BY category`)
 		if err != nil {
 			return nil, err
 		}
@@ -460,7 +460,7 @@ func initGraphQLResolvers() {
 	})
 
 	registerQuery("categoryStats", func(args map[string]interface{}, r *http.Request) (interface{}, error) {
-		rows, err := DB.Query(`SELECT category, COUNT(*) as count FROM posts GROUP BY category ORDER BY count DESC`)
+		rows, err := DB().Query(`SELECT category, COUNT(*) as count FROM posts GROUP BY category ORDER BY count DESC`)
 		if err != nil {
 			return nil, err
 		}
@@ -493,11 +493,11 @@ func initGraphQLResolvers() {
 		      FROM articles a LEFT JOIN users u ON a.author_id = u.id`
 		if category != "" {
 			q += ` WHERE a.category = ?`
-			dbRows2, e := DB.Query(q+` ORDER BY a.created_at DESC LIMIT ? OFFSET ?`, category, limit, offset)
+			dbRows2, e := DB().Query(q+` ORDER BY a.created_at DESC LIMIT ? OFFSET ?`, category, limit, offset)
 			dbRows = dbRows2
 			err = e
 		} else {
-			dbRows2, e := DB.Query(q+` ORDER BY a.created_at DESC LIMIT ? OFFSET ?`, limit, offset)
+			dbRows2, e := DB().Query(q+` ORDER BY a.created_at DESC LIMIT ? OFFSET ?`, limit, offset)
 			dbRows = dbRows2
 			err = e
 		}
@@ -533,7 +533,7 @@ func initGraphQLResolvers() {
 			return nil, fmt.Errorf("not authenticated")
 		}
 
-		row := DB.QueryRow(`SELECT id, username, student_id, avatar_url, role FROM users WHERE id = ?`, userID)
+		row := DB().QueryRow(`SELECT id, username, student_id, avatar_url, role FROM users WHERE id = ?`, userID)
 		var id int
 		var username, studentID, avatarURL, role string
 		if err := row.Scan(&id, &username, &studentID, &avatarURL, &role); err != nil {
@@ -562,7 +562,7 @@ func initGraphQLResolvers() {
 			return nil, fmt.Errorf("not authenticated")
 		}
 
-		rows, err := DB.Query(`
+		rows, err := DB().Query(`
 			SELECT id, type, message, is_read, created_at
 			FROM notifications WHERE user_id = ?
 			ORDER BY created_at DESC LIMIT 50`, userID)
@@ -594,7 +594,7 @@ func initGraphQLResolvers() {
 			return 0, nil
 		}
 		var count int
-		DB.QueryRow(`SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0`, userID).Scan(&count)
+		DB().QueryRow(`SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0`, userID).Scan(&count)
 		return count, nil
 	})
 
@@ -605,12 +605,12 @@ func initGraphQLResolvers() {
 		if id == 0 {
 			return nil, fmt.Errorf("id is required")
 		}
-		_, err := DB.Exec(`UPDATE posts SET likes = likes + 1 WHERE id = ?`, id)
+		_, err := DB().Exec(`UPDATE posts SET likes = likes + 1 WHERE id = ?`, id)
 		if err != nil {
 			return nil, err
 		}
 		var likes int
-		DB.QueryRow(`SELECT likes FROM posts WHERE id = ?`, id).Scan(&likes)
+		DB().QueryRow(`SELECT likes FROM posts WHERE id = ?`, id).Scan(&likes)
 		return map[string]interface{}{"id": id, "likes": likes}, nil
 	})
 
@@ -619,7 +619,7 @@ func initGraphQLResolvers() {
 		if userID == 0 {
 			return nil, fmt.Errorf("not authenticated")
 		}
-		_, err := DB.Exec(`UPDATE notifications SET is_read = 1 WHERE user_id = ?`, userID)
+		_, err := DB().Exec(`UPDATE notifications SET is_read = 1 WHERE user_id = ?`, userID)
 		if err != nil {
 			return nil, err
 		}

@@ -121,7 +121,7 @@ func main() {
 	// ══════════════════════════════
 	mux.HandleFunc("POST /api/auth/register", CSRFSafe(handleRegister))
 	mux.HandleFunc("POST /api/auth/login", CSRFSafe(handleLogin))
-	mux.HandleFunc("POST /api/auth/logout", CSRFSafe(handleLogout))
+	mux.HandleFunc("POST /api/auth/logout", AuthRequired(handleLogout))
 	mux.HandleFunc("GET /api/auth/me", AuthRequired(handleMe))
 	mux.HandleFunc("GET /api/auth/profile", AuthRequired(handleGetProfile))
 	mux.HandleFunc("PUT /api/auth/profile", AuthRequired(handleUpdateProfile))
@@ -159,8 +159,8 @@ func main() {
 
 	// Upload & Feedback
 	mux.HandleFunc("POST /api/blog/upload", AuthRequired(h.HandleUploadFile))
-	mux.HandleFunc("POST /api/feedback", h.HandleSubmitFeedback)
-	mux.HandleFunc("GET /api/feedback/status", h.HandleFeedbackStatus)
+	mux.HandleFunc("POST /api/feedback", AuthRequired(h.HandleSubmitFeedback))
+	mux.HandleFunc("GET /api/feedback/status", AuthRequired(h.HandleFeedbackStatus))
 
 	// ══════════════════════════════
 	// Teach 路由

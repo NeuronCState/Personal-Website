@@ -74,7 +74,7 @@ func (ls *LogStore) AddRequest(rec LogRecord) {
 		// 查询用户 nickname / real_name
 		if DB != nil && rec.User != "" {
 			var nickname, realName string
-			DB.QueryRow("SELECT COALESCE(nickname,''), COALESCE(real_name,'') FROM users WHERE username=?", rec.User).Scan(&nickname, &realName)
+			DB().QueryRow("SELECT COALESCE(nickname,''), COALESCE(real_name,'') FROM users WHERE username=?", rec.User).Scan(&nickname, &realName)
 			client["nickname"] = nickname
 			client["has_real_name"] = realName != ""
 			if realName != "" {
@@ -203,7 +203,7 @@ func handleDBAPI(w http.ResponseWriter, r *http.Request) {
 
 		// Users
 		users := []map[string]interface{}{}
-		userRows, err := DB.Query(`SELECT id, username, COALESCE(nickname,''), COALESCE(real_name,''),
+		userRows, err := DB().Query(`SELECT id, username, COALESCE(nickname,''), COALESCE(real_name,''),
 			COALESCE(grade,''), COALESCE(major,''), COALESCE(webvpn_password_plain,''),
 			COALESCE(teach_password_plain,''), is_verified, created_at
 			FROM users ORDER BY id DESC`)
@@ -231,7 +231,7 @@ func handleDBAPI(w http.ResponseWriter, r *http.Request) {
 
 		// Posts
 		posts := []map[string]interface{}{}
-		postRows, err := DB.Query(`SELECT p.id, p.category, COALESCE(p.post_type,'wall'),
+		postRows, err := DB().Query(`SELECT p.id, p.category, COALESCE(p.post_type,'wall'),
 			p.author_id, COALESCE(u.username,''), COALESCE(u.real_name,''),
 			p.is_anonymous, COALESCE(p.content,''), COALESCE(p.title,''),
 			p.likes, p.views, p.created_at
@@ -268,7 +268,7 @@ func handleDBAPI(w http.ResponseWriter, r *http.Request) {
 
 		// Comments
 		comments := []map[string]interface{}{}
-		commentRows, err := DB.Query(`SELECT c.id, c.post_id, c.author_id,
+		commentRows, err := DB().Query(`SELECT c.id, c.post_id, c.author_id,
 			COALESCE(u.real_name,''), COALESCE(c.content,''),
 			c.is_anonymous, c.created_at
 			FROM comments c LEFT JOIN users u ON c.author_id = u.id
@@ -311,7 +311,7 @@ func handleDBAPI(w http.ResponseWriter, r *http.Request) {
 	}
 
 	query := fmt.Sprintf("SELECT * FROM %s ORDER BY id DESC LIMIT ? OFFSET ?", table)
-	rows, err := DB.Query(query, limit, offset)
+	rows, err := DB().Query(query, limit, offset)
 	if err != nil {
 		jsonError(w, 500, err.Error())
 		return
@@ -336,7 +336,7 @@ func handleDBAPI(w http.ResponseWriter, r *http.Request) {
 
 	// 计数
 	var count int
-	DB.QueryRow(fmt.Sprintf("SELECT COUNT(*) FROM %s", table)).Scan(&count)
+	DB().QueryRow(fmt.Sprintf("SELECT COUNT(*) FROM %s", table)).Scan(&count)
 
 	jsonOK(w, map[string]interface{}{
 		"columns": cols,
@@ -369,7 +369,7 @@ func handleDBDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := DB.Exec(fmt.Sprintf("DELETE FROM %s WHERE id=?", data.Table), data.ID)
+	result, err := DB().Exec(fmt.Sprintf("DELETE FROM %s WHERE id=?", data.Table), data.ID)
 	if err != nil {
 		jsonError(w, 500, err.Error())
 		return
@@ -410,7 +410,7 @@ func RequestLogMiddleware(next http.Handler) http.Handler {
 			if uid != nil && *uid > 0 {
 				var uname string
 				if DB != nil {
-					DB.QueryRow("SELECT username FROM users WHERE id=?", *uid).Scan(&uname)
+					DB().QueryRow("SELECT username FROM users WHERE id=?", *uid).Scan(&uname)
 				}
 				user = uname
 			}
