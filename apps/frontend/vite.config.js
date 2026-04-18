@@ -1,19 +1,22 @@
 import { defineConfig } from 'vite'
-import { resolve } from 'path'
+import { resolve, dirname } from 'path'
+import { fileURLToPath } from 'url'
 
-// Vite config for legacy (non-module) JS project
-// Input: index.html from source dir
+const __dirname = dirname(fileURLToPath(import.meta.url))
+
+// Vite config — portable, no hardcoded paths
+// Input: index.html from this dir
 // Output: dist/ directory
 export default defineConfig({
-  root: '/Users/zhangxuanning/Desktop/Personal-Website-Restored/apps/frontend',
+  root: __dirname,
   base: './',
-  publicDir: resolve('/Users/zhangxuanning/Desktop/Personal-Website-Restored/apps/frontend'),
+  publicDir: resolve(__dirname),
   build: {
-    outDir: '/Users/zhangxuanning/Desktop/Personal-Website-Restored/apps/frontend/dist',
+    outDir: resolve(__dirname, 'dist'),
     emptyOutDir: true,
     // Tell Vite the entry point is index.html
     rollupOptions: {
-      input: resolve('/Users/zhangxuanning/Desktop/Personal-Website-Restored/apps/frontend/index.html'),
+      input: resolve(__dirname, 'index.html'),
       output: {
         assetFileNames: 'assets/[name]-[hash][extname]',
         chunkFileNames: 'assets/[name]-[hash].js',
@@ -21,7 +24,7 @@ export default defineConfig({
       }
     }
   },
-  // Don't use server mode - just build
+  // Dev server for local testing
   server: {
     port: 5173,
     strictPort: true
