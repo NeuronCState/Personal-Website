@@ -12,6 +12,9 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"personal-website/services"
+	"personal-website/tools"
 )
 
 // ── 全局 ──
@@ -99,10 +102,10 @@ func main() {
 	// 初始化
 	InitDB(ProjectRoot)
 	initNAS()
-	initTokenStore()
+	tools.InitTokenStore(ProjectRoot)
 	initGraphQLResolvers()
 	go collectStats() // 后台系统监控
-	go startOCRService() // 后台启动 ddddocr OCR 服务
+	go services.StartOCRService() // 后台启动 ddddocr OCR 服务
 
 	// 创建路由
 	mux := http.NewServeMux()

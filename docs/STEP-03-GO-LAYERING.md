@@ -83,10 +83,59 @@ apps/go-server/
 
 | 阶段 | 操作 | 状态 |
 |------|------|------|
-| A1 | tools/sanitize.go 迁移 | ⏳ |
-| A2 | tools/token_store.go 迁移 | ⏳ |
-| A3 | tools/crypto.go 迁移 | ⏳ |
-| A4 | middleware/middleware.go 迁移 | ⏳ |
-| A5 | models/database.go 迁移 | ⏳ |
+| A1 | tools/sanitize.go 迁移 | ✅ |
+| A2 | tools/token_store.go 迁移 | ✅ |
+| A3 | tools/crypto.go 迁移 | ✅ |
+| A4 | middleware/middleware.go 迁移 | ✅ |
+| A5 | models/database.go 迁移（DB 全局变量保留在 package main） | ✅ |
+
+## Phase B：Handlers 包
+
+### B1. handlers/auth.go
+**现状：** ~390 行，handleRegister/handleLogin/handleLogout + User CRUD
+**操作：** 移到 `handlers/auth.go`，`package handlers`
+- import `models` 包获取 `User` 类型和 `GetUserByID/GetUserByUsername`
+- 需要在 root `main.go` 中初始化 `models.InitDB()`
+
+### B2. handlers/blog.go
+**现状：** ~770 行，handleCreatePost/handleGetPosts/handleCreateComment 等
+**操作：** 移到 `handlers/blog.go`
+
+### B3. handlers/zectrix.go
+**现状：** Zectrix 相关 handler（待确认具体文件）
+**操作：** 移到 `handlers/`
+
+### B4. handlers/webvpn.go
+**现状：** WebVPN handler
+**操作：** 移到 `handlers/`
+
+### B5. 其他 handlers（crawl_pages, graphql, yooc, debug_login, monitor, logstore）
+**操作：** 依次迁移到 `handlers/`
+
+## Phase C：Services 包
+
+### C1. services/teach_service.go
+**现状：** `teach.go` 中 `handleTeachLogin` 等
+**操作：** 提取 teach 相关业务逻辑到 `services/`
+
+### C2. services/nas_service.go
+**现状：** `nas.go`
+**操作：** 提取到 `services/`
+
+## Phase D：Root main.go 清理
+
+**操作：** 
+1. 移除所有 handler 实现（已迁移到 handlers/）
+2. 移除 `tools/` `models/` 的 import，只保留 `handlers/` 和 `services/`
+3. 路由注册保持不变：`mux.HandleFunc("POST /api/auth/register", handlers.CSRFSafe(handlers.HandleRegister))`
+4. 确保 `models.InitDB()` 在 `main()` 启动时调用
 
 ---
+
+### B1 操作记录
+**日期：** 2026-04-18
+**操作：** 创建 `handlers/` 包
+- `handlers/handlers.go`: 定义 `Root{DB *sql.DB}` 结构体，包含 JSON 工具方法
+- `handlers/auth.go`: 所有 auth handler 作为 `(*Root)` 方法
+- `main.go`: 创建 `handlers.Root{DB: models.DB}` 实例，路由指向 `h.HandleXxx`
+- 所有 handler 调用改为 `r.JSONError()` / `r.JSONOK()` 等

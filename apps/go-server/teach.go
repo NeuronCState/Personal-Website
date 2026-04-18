@@ -22,8 +22,9 @@ import (
 	"github.com/PuerkitoBio/goquery"
 	"golang.org/x/text/encoding/simplifiedchinese"
 	"golang.org/x/text/transform"
-	"personal-website/tools"
 	"personal-website/models"
+	"personal-website/services"
+	"personal-website/tools"
 )
 
 // ══════════════════════════════════════════
@@ -173,7 +174,7 @@ func handleTeachLogin(w http.ResponseWriter, r *http.Request) {
 
 	// Step 1: WebVPN登录
 	addLog("info", fmt.Sprintf("[%s] 步骤1️⃣: WebVPN登录...", data.StudentID))
-	vpn := NewWebVPNLogin()
+	vpn := services.NewWebVPNLogin()
 	ok, vpnSession, errMsg := vpn.Login(data.StudentID, data.WebVPNPassword)
 	if !ok {
 		if errMsg == "" {

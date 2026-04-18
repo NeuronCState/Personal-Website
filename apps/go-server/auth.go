@@ -12,8 +12,9 @@ import (
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
-	"personal-website/tools"
 	"personal-website/models"
+	"personal-website/services"
+	"personal-website/tools"
 )
 
 // ══════════════════════════════════════════
@@ -391,13 +392,13 @@ func handleListUsers(w http.ResponseWriter, r *http.Request) {
 
 // VerifyStudentIdentity 通过 WebVPN + 教务系统验证学生身份
 func VerifyStudentIdentity(studentID, webvpnPassword, teachPassword string) (realName, grade, major string, err error) {
-	vpn := NewWebVPNLogin()
+	vpn := services.NewWebVPNLogin()
 	success, session, msg := vpn.Login(studentID, webvpnPassword)
 	if !success {
 		return "", "", "", fmt.Errorf("WebVPN 验证失败: %s", msg)
 	}
 	// 使用 WebVPN session 登录教务系统获取学生信息
-	realName, grade, major = ExtractStudentInfo(session, studentID, teachPassword)
+	realName, grade, major = services.ExtractStudentInfo(session, studentID, teachPassword)
 	if realName == "" {
 		return "", "", "", fmt.Errorf("无法从教务系统获取学生信息，请检查教务密码是否正确")
 	}
