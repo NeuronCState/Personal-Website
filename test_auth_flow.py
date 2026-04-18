@@ -23,10 +23,20 @@ def http_get(endpoint: str, token: str = None, origin: str = None) -> tuple:
         req.add_header("Authorization", f"Bearer {token}")
     if origin:
         req.add_header("Origin", origin)
-    with urllib.request.urlopen(req, timeout=10) as resp:
-        headers = dict(resp.headers)
-        body = json.loads(resp.read().decode())
-        return resp.status, headers, body
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            headers = dict(resp.headers)
+            try:
+                body = json.loads(resp.read().decode())
+            except (ValueError, json.JSONDecodeError):
+                body = {}
+            return resp.status, headers, body
+    except urllib.error.HTTPError as e:
+        try:
+            body = json.loads(e.read().decode())
+        except (ValueError, json.JSONDecodeError, Exception):
+            body = {}
+        return e.code, dict(e.headers), body
 
 
 def http_post(endpoint: str, data: dict, token: str = None,
@@ -42,9 +52,17 @@ def http_post(endpoint: str, data: dict, token: str = None,
         req.add_header("Authorization", f"Bearer {token}")
     try:
         with urllib.request.urlopen(req, timeout=10) as resp:
-            return resp.status, dict(resp.headers), json.loads(resp.read().decode())
+            try:
+                body = json.loads(resp.read().decode())
+            except (ValueError, json.JSONDecodeError):
+                body = {}
+            return resp.status, dict(resp.headers), body
     except urllib.error.HTTPError as e:
-        return e.code, dict(e.headers), json.loads(e.read().decode())
+        try:
+            body = json.loads(e.read().decode())
+        except (ValueError, json.JSONDecodeError, Exception):
+            body = {}
+        return e.code, dict(e.headers), body
 
 
 def http_delete(endpoint: str, token: str = None) -> tuple:
@@ -56,9 +74,17 @@ def http_delete(endpoint: str, token: str = None) -> tuple:
     req.add_header("Origin", "http://localhost:8000")
     try:
         with urllib.request.urlopen(req, timeout=10) as resp:
-            return resp.status, dict(resp.headers), json.loads(resp.read().decode())
+            try:
+                body = json.loads(resp.read().decode())
+            except (ValueError, json.JSONDecodeError):
+                body = {}
+            return resp.status, dict(resp.headers), body
     except urllib.error.HTTPError as e:
-        return e.code, dict(e.headers), json.loads(e.read().decode())
+        try:
+            body = json.loads(e.read().decode())
+        except (ValueError, json.JSONDecodeError, Exception):
+            body = {}
+        return e.code, dict(e.headers), body
 
 
 # ── 测试用例 ───────────────────────────────────────────────

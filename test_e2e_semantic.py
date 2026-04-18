@@ -22,10 +22,23 @@ def get_page():
         sys.exit(1)
 
     p = sync_playwright().start()
-    browser = p.chromium.launch(headless=HEADLESS)
+    browser = p.chromium.launch(headless=HEADLESS, channel="chrome")
     context = browser.new_context()
     page = context.new_page()
-    return page, lambda: (browser.close(), p.stop())
+    _closed = [False]  # mutable flag for idempotent cleanup
+    def cleanup():
+        if _closed[0]:
+            return
+        _closed[0] = True
+        try:
+            browser.close()
+        except Exception:
+            pass
+        try:
+            p.stop()
+        except Exception:
+            pass
+    return page, cleanup
 
 
 # ── 语义选择器 helpers ───────────────────────────────────
@@ -140,12 +153,12 @@ def test_register_page():
 
     page, cleanup = get_page()
     try:
-        page.goto(f"{BASE_URL}/#/register", wait_until="domcontentloaded", timeout=10000)
-        time.sleep(0.5)
-
-        # 查找表单输入框（语义方式）
-        inputs = page.locator("input").all()
-        suite.add("输入框-数量", len(inputs) >= 2, f"找到 {len(inputs)} 个 input")
+        page.goto(f"{BASE_URL}/#/register", timeout=15000)
+        try:
+            page.wait_for_selector("input[placeholder='输入学号']", timeout=12000)
+            suite.add("注册页-输入框", True)
+        except Exception:
+            suite.add("注册页-输入框", False, "未找到输入框")
 
         # 查找提交按钮
         try:
@@ -170,16 +183,14 @@ def test_login_page():
 
     page, cleanup = get_page()
     try:
-        page.goto(f"{BASE_URL}/#/login", wait_until="domcontentloaded", timeout=10000)
-        time.sleep(0.5)
-
-        # 查找用户名/密码输入框
+        # SPA 需要等待路由完成，用 networkidle + input 等待
+        page.goto(f"{BASE_URL}/#/login", timeout=15000)
+        # SPA：等待 Vue 挂载 + 输入框可见
         try:
-            username_input = page.locator("input[type='text'],input[type='password']").first
-            username_input.wait(timeout=5000)
+            page.wait_for_selector("input[placeholder='输入学号']", timeout=12000)
             suite.add("用户名输入框-存在", True)
         except Exception:
-            suite.add("用户名输入框-存在", False)
+            suite.add("用户名输入框-存在", False, "未找到 placeholder='输入学号'")
 
         # 查找登录按钮
         try:
@@ -187,7 +198,7 @@ def test_login_page():
             btn.wait(timeout=5000)
             suite.add("登录按钮-存在", True)
         except Exception:
-            suite.add("登录按钮-存在", False)
+            suite.add("登录按钮-存在", False, "未找到登录按钮")
 
     except Exception as e:
         suite.add("登录页加载", False, str(e)[:60])
@@ -239,41 +250,45 @@ def test_zectrix_todo_workflow():
 
     page, cleanup = get_page()
     try:
-        page.goto(f"{BASE_URL}/#/zectrix", wait_until="domcontentloaded", timeout=10000)
-        time.sleep(1)
+        page.goto(f"{BASE_URL}/#/zectrix", timeout=15000)
+        time.sleep(2)  # SPA 额外等待
 
         # 找待办输入框（多种语义方式）
         input_found = False
         for selector in [
             "input[placeholder*='待办']",
             "input[placeholder*='todo']",
-            "input[placeholder*='Todo']",
+            "textarea",
             ".todo-input input",
             "#todo-input",
             "[class*='todo'] input",
         ]:
             try:
                 inp = page.locator(selector).first
-                inp.wait(timeout=3000)
-                suite.add(f"待办输入框-{selector[:20]}", True)
+                inp.wait(timeout=5000)
+                suite.add(f"待办输入框-{selector[:25]}", True)
                 input_found = True
                 break
             except Exception:
-                pass
+                suite.add(f"待办输入框-{selector[:25]}", False, "未找到")
 
         if not input_found:
-            suite.add("待办输入框", False, "未找到")
+            # 收集页面所有 input/textarea 帮助调试
+            all_inputs = [f"{i.get_attribute('type')} placeholder={i.get_attribute('placeholder')}"
+                          for i in page.locator("input,textarea").all()[:8]]
+            suite.add("待办-调试", False, f"页面inputs: {all_inputs}")
             cleanup()
             print(suite.summary())
             return suite
 
         # 输入内容
         todo_text = f"Test todo {unique_tag()}"
-        page.locator("input[placeholder*='待办'],input[placeholder*='todo']").first.fill(todo_text)
+        inp = page.locator("input[placeholder*='待办'],input[placeholder*='todo'],textarea").first
+        inp.fill(todo_text)
 
-        # 找添加按钮
+        # 找添加/提交按钮
         btn_added = False
-        for hint in ["添加", "Add", "新建", "创建"]:
+        for hint in ["添加", "Add", "新建", "创建", "提交"]:
             try:
                 btn = page.get_by_role("button", name=re_hint(hint))
                 btn.click(timeout=3000)
@@ -284,17 +299,22 @@ def test_zectrix_todo_workflow():
 
         if btn_added:
             suite.add("添加按钮-点击", True)
-            time.sleep(0.5)
+            time.sleep(1)
 
             # 验证待办出现在列表
             try:
                 todo_item = page.locator(f"text={todo_text[:20]}")
-                todo_item.wait(timeout=5000)
+                todo_item.wait(timeout=8000)
                 suite.add("待办-出现", True)
             except Exception:
                 suite.add("待办-出现", False, f"未在列表中找到: {todo_text[:20]}")
         else:
-            suite.add("添加按钮", False, "未找到添加按钮")
+            # 尝试按 Enter
+            try:
+                inp.press("Enter")
+                suite.add("添加按钮", False, "使用 Enter 提交")
+            except Exception:
+                suite.add("添加按钮", False, "未找到")
 
     except Exception as e:
         suite.add("Zectrix加载", False, str(e)[:60])
