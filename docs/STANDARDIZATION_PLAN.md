@@ -132,7 +132,7 @@ apps/frontend/src/
 
 - [x] 本文档已创建
 - [x] STEP-01：修复 Vite 配置 ✅ (commit 502c0b8)
-- [ ] STEP-02：重编译 Go 服务器
+- [x] STEP-02：重编译 Go 服务器 ✅ (commit b3df940, 二进制已从 git 移除)
 - [ ] STEP-03：Go 代码分层
 - [ ] STEP-04：前端 TypeScript 化
 - [ ] STEP-05：Go 单元测试
