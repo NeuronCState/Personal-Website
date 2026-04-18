@@ -148,3 +148,26 @@ apps/go-server/
 - handlers/handlers.go: 添加 `GetAuthUser = middleware.GetAuthUser` 引用
 - blog.go (main): 删除已迁移的 handler 函数，保留 DB 相关的查询工具
 - main.go: 路由改用 `handlers.HandleXxx`（通过 h 包级变量模式）
+
+### B3 操作记录
+**日期：** 2026-04-18
+**状态：** ✅ 完成
+**操作：** blog handlers 迁移到 handlers/blog.go
+- handlers/handlers.go: Root struct (DB *sql.DB), JSON helpers, GetAuthUser re-export, SetBlogUploadDir/SetProjectRoot
+- handlers/blog.go: 所有 blog/wall/article/notification/feedback handlers 作为 (*Root) 方法
+- middleware/middleware.go: 修复 tools.ResolveToken 调用
+- main.go: 导入 handlers，创建 h.Root，blog 路由使用 h.HandleXxx
+- blog.go (main): 保留旧 handler 函数（未删除，待后续清理）
+- 关键: ProjectRoot 通过 SetProjectRoot 传递
+
+### Phase C: Services 包
+**状态：** ✅ 完成（部分）
+- services/webvpn.go — WebVPNLogin/WebVPNSession/Login/ExtractStudentInfo/OCR ✅
+- services/auth_service.go — VerifyStudentIdentity ✅
+- services/ — 无循环依赖（不导入 main）
+
+### Phase D: Root main.go 清理
+**状态：** 进行中
+- auth handlers 仍保留在 main/auth.go（待迁移）
+- blog handlers 已迁移到 handlers/blog.go ✅
+- 其他路由（teach, nas, graphql 等）仍在 main 包

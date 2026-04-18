@@ -199,7 +199,7 @@ func AuthRequired(next http.HandlerFunc, db *sql.DB) http.HandlerFunc {
 			token = token[7:]
 		}
 
-		uid := ResolveToken(token)
+		uid := tools.ResolveToken(token)
 		if uid == nil {
 			JSONError(w, 401, "无效令牌")
 			return
