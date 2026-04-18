@@ -503,7 +503,7 @@ func handleCreateArticle(w http.ResponseWriter, r *http.Request) {
 
 	data := readJSON(r)
 	title := getStr(data, "title")
-	htmlContent := getStr(data, "html_content")
+	htmlContent := SanitizeBlogContent(getStr(data, "html_content"))
 	category := getStr(data, "category")
 	attachments := getStr(data, "attachments")
 

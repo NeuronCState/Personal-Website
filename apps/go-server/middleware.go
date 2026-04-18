@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -86,11 +87,42 @@ func GetAuthUser(r *http.Request) *User {
 // CORS 中间件
 // ══════════════════════════════════════════
 
+// allowedOrigins is the CORS whitelist. Add your domains here.
+// In production, also set CORS_ALLOWED_ORIGINS env var (comma-separated list).
+var allowedOrigins = []string{
+	"http://localhost:8000",
+	"http://localhost:5173",
+	"http://127.0.0.1:8000",
+}
+
+func init() {
+	// Allow env override: CORS_ALLOWED_ORIGINS=domain1,domain2
+	if env := os.Getenv("CORS_ALLOWED_ORIGINS"); env != "" {
+		allowedOrigins = strings.Split(env, ",")
+		for i, o := range allowedOrigins {
+			allowedOrigins[i] = strings.TrimSpace(o)
+		}
+	}
+}
+
+func isOriginAllowed(origin string) bool {
+	for _, allowed := range allowedOrigins {
+		if allowed == "*" || allowed == origin {
+			return true
+		}
+	}
+	return false
+}
+
 func CORSMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
+		origin := r.Header.Get("Origin")
+		if isOriginAllowed(origin) {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+		}
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With, X-CSRFToken, X-Admin-Key")
+		w.Header().Set("Access-Control-Allow-Credentials", "true")
 		if r.Method == "OPTIONS" {
 			w.WriteHeader(200)
 			return
@@ -153,6 +185,62 @@ func RateLimitMiddleware(next http.Handler) http.Handler {
 
 		next.ServeHTTP(w, r)
 	})
+}
+
+// ══════════════════════════════════════════
+// CSRF 中间件 — 检测跨站请求伪造
+// ══════════════════════════════════════════
+
+// CSRFMiddleware checks the Origin header on state-changing requests.
+// Modern browsers set Origin automatically for cross-origin requests,
+// making it an effective CSRF defense without token overhead.
+func CSRFMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" || r.Method == "HEAD" || r.Method == "OPTIONS" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		origin := r.Header.Get("Origin")
+		if origin == "" {
+			// POST/PUT/DELETE without Origin is suspicious — reject
+			w.WriteHeader(403)
+			json.NewEncoder(w).Encode(map[string]interface{}{"error": "CSRF: missing origin header"})
+			return
+		}
+		if !isOriginAllowed(origin) {
+			w.WriteHeader(403)
+			json.NewEncoder(w).Encode(map[string]interface{}{"error": "CSRF: origin not allowed"})
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// ══════════════════════════════════════════
+// CSRF 安全中间件（用于敏感路由）
+// ══════════════════════════════════════════
+
+// CSRFSafe wraps a handler to validate Origin on state-changing requests.
+// GET/HEAD/OPTIONS pass through. POST/PUT/DELETE require valid Origin header.
+func CSRFSafe(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" || r.Method == "HEAD" || r.Method == "OPTIONS" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		origin := r.Header.Get("Origin")
+		if origin == "" {
+			// Same-origin request (browsers don't send Origin for same-origin)
+			next.ServeHTTP(w, r)
+			return
+		}
+		if !isOriginAllowed(origin) {
+			w.WriteHeader(403)
+			json.NewEncoder(w).Encode(map[string]interface{}{"error": "CSRF: origin not allowed"})
+			return
+		}
+		next.ServeHTTP(w, r)
+	}
 }
 
 // ══════════════════════════════════════════

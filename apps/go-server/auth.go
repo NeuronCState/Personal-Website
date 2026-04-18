@@ -108,7 +108,9 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if user.TeachPasswordPlain == "" || user.TeachPasswordPlain != teachPassword {
+	// P0-5: Decrypt stored password (may be legacy plaintext or new AES-GCM)
+	storedPassword := user.DecryptTeachPassword()
+	if storedPassword == "" || storedPassword != teachPassword {
 		jsonError(w, 401, "教务密码错误")
 		return
 	}

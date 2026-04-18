@@ -109,9 +109,9 @@ func main() {
 	// ══════════════════════════════
 	// Auth 路由
 	// ══════════════════════════════
-	mux.HandleFunc("POST /api/auth/register", handleRegister)
-	mux.HandleFunc("POST /api/auth/login", handleLogin)
-	mux.HandleFunc("POST /api/auth/logout", handleLogout)
+	mux.HandleFunc("POST /api/auth/register", CSRFSafe(handleRegister))
+	mux.HandleFunc("POST /api/auth/login", CSRFSafe(handleLogin))
+	mux.HandleFunc("POST /api/auth/logout", CSRFSafe(handleLogout))
 	mux.HandleFunc("GET /api/auth/me", AuthRequired(handleMe))
 	mux.HandleFunc("GET /api/auth/profile", AuthRequired(handleGetProfile))
 	mux.HandleFunc("PUT /api/auth/profile", AuthRequired(handleUpdateProfile))
