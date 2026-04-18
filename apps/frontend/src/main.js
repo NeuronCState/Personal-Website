@@ -8,3 +8,4 @@ import '../js/blog.js';
 import '../js/gpu-bridge.js';
 import '../js/webgl-fallback.js';
 import '../js/graphql-client.js';
+import '../js/zectrix.js';

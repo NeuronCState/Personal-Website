@@ -58,13 +58,17 @@ func handleRegister(w http.ResponseWriter, r *http.Request) {
 	// 密码哈希
 	hash, _ := bcrypt.GenerateFromPassword([]byte(webvpnPassword), bcrypt.DefaultCost)
 
+	// 加密存储凭证（ AES-256-GCM）
+	encWebVPN, _ := Encrypt(webvpnPassword)
+	encTeach, _ := Encrypt(teachPassword)
+
 	now := time.Now()
 	res, err := DB.Exec(`INSERT INTO users (username, email, real_name, password_hash,
 		webvpn_password_plain, teach_password_plain, grade, major, is_verified,
 		created_at, updated_at, is_active, gender)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 1, '未设定')`,
 		studentID, studentID+"@stu.synu.edu.cn", displayName, string(hash),
-		webvpnPassword, teachPassword, grade, major, now, now,
+		encWebVPN, encTeach, grade, major, now, now,
 	)
 	if err != nil {
 		jsonError(w, 500, err.Error())

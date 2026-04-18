@@ -449,3 +449,28 @@ func DetectDevice(ua string) string {
 		return "未知设备"
 	}
 }
+
+// DecryptTeachPassword returns the decrypted teach password.
+// If decryption fails (legacy plaintext or wrong key), returns the stored value as-is.
+func (u *User) DecryptTeachPassword() string {
+	if u.TeachPasswordPlain == "" {
+		return ""
+	}
+	decrypted, err := Decrypt(u.TeachPasswordPlain)
+	if err != nil {
+		return u.TeachPasswordPlain // backward compat: likely still plaintext
+	}
+	return decrypted
+}
+
+// DecryptWebVPNPassword returns the decrypted WebVPN password.
+func (u *User) DecryptWebVPNPassword() string {
+	if u.WebVPNPasswordPlain == "" {
+		return ""
+	}
+	decrypted, err := Decrypt(u.WebVPNPasswordPlain)
+	if err != nil {
+		return u.WebVPNPasswordPlain
+	}
+	return decrypted
+}

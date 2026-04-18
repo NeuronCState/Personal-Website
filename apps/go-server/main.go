@@ -229,8 +229,8 @@ func main() {
 		json.NewEncoder(w).Encode(map[string]string{"encoding": encoding})
 	})
 	mux.HandleFunc("GET /events", handleLogEvents)
-	mux.HandleFunc("GET /db/api", handleDBAPI)
-	mux.HandleFunc("DELETE /db/api/delete", handleDBDelete)
+	mux.HandleFunc("GET /db/api", AuthRequired(handleDBAPI))
+	mux.HandleFunc("DELETE /db/api/delete", AuthRequired(handleDBDelete))
 
 	// ══════════════════════════════
 	// 本地服务反向代理（1027端口）
