@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -11,62 +9,6 @@ import (
 	"sync"
 	"time"
 )
-
-// ══════════════════════════════════════════
-// Token 管理
-// ══════════════════════════════════════════
-
-var (
-	tokenStore     = map[string]int{} // token -> user_id
-	tokenStoreLock sync.RWMutex
-)
-
-func GenerateToken(userID int) string {
-	b := make([]byte, 32)
-	rand.Read(b)
-	token := base64.URLEncoding.EncodeToString(b)
-	tokenStoreLock.Lock()
-	tokenStore[token] = userID
-	tokenStoreLock.Unlock()
-	return token
-}
-
-func ResolveToken(token string) *int {
-	if token == "" {
-		return nil
-	}
-	// 兼容 token_for_{id} 格式
-	if strings.HasPrefix(token, "token_for_") {
-		parts := strings.Split(token, "_")
-		if len(parts) > 0 {
-			last := parts[len(parts)-1]
-			if id := parseInt(last); id > 0 {
-				return &id
-			}
-		}
-		return nil
-	}
-	// 纯数字
-	if id := parseInt(token); id > 0 {
-		return &id
-	}
-	// 安全 token
-	tokenStoreLock.RLock()
-	uid, ok := tokenStore[token]
-	tokenStoreLock.RUnlock()
-	if ok {
-		return &uid
-	}
-	// Token 不在内存中（可能服务器重启了）
-	// 打印调试信息
-	tokenPrefix := token
-	if len(token) > 16 {
-		tokenPrefix = token[:16] + "..."
-	}
-	// 不打印完整 token 避免泄露，只打印前缀供调试
-	_ = tokenPrefix // 移除未使用变量警告
-	return nil
-}
 
 // ══════════════════════════════════════════
 // Context Key

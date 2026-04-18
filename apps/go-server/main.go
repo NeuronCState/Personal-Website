@@ -99,6 +99,7 @@ func main() {
 	// 初始化
 	InitDB(ProjectRoot)
 	initNAS()
+	initTokenStore()
 	initGraphQLResolvers()
 	go collectStats() // 后台系统监控
 	go startOCRService() // 后台启动 ddddocr OCR 服务
@@ -319,8 +320,8 @@ func startLogServer(port string, projectRoot string, mainMux *http.ServeMux) {
 	// 日志页面需要的 API 端点 — 代理到主 mux
 	logMux.HandleFunc("GET /events", handleLogEvents)
 	logMux.HandleFunc("GET /api/system/stats", handleSystemStats)
-	logMux.HandleFunc("GET /db/api", handleDBAPI)
-	logMux.HandleFunc("DELETE /db/api/delete", handleDBDelete)
+	logMux.HandleFunc("GET /db/api", AuthRequired(handleDBAPI))
+	logMux.HandleFunc("DELETE /db/api/delete", AuthRequired(handleDBDelete))
 
 	// 日志页面静态文件
 	logMux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
