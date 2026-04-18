@@ -61,3 +61,22 @@ node_modules/
 # ── lib/ddddocr: 保留代码，排除运行时 ──
 # 注意：不再全局排除 lib/，ddddocr 代码需要入库
 # ONNX 模型文件已由上方 *.onnx 规则排除
+
+# ── Caddy 二进制（自行编译，不入库）──
+caddy-with-alidns
+
+# ── Rust/wgpu 构建缓存（可从源码重建）──
+apps/frontend/wgpu-renderer/target/
+apps/frontend/dist/wgpu-renderer/target/
+
+# ── Vite 构建产物（可重新 build）──
+apps/frontend/dist/
+
+# ── Stale Vite 输出（不被 index.html 引用）──
+apps/frontend/assets/main-CYrBZde_.js
+apps/frontend/assets/main-webarchive.js
+apps/frontend/assets/neuron_gpu-BgTcegmm-apple.mjs
+apps/frontend/assets/hero-bg-dark-DEkiIiIv-apple.avif
+apps/frontend/assets/hero-bg-light-C4gOS9_U-apple.avif
+apps/frontend/assets/avatar-CrKEUOnE-apple.avif
+apps/frontend/assets/manifest-cKahFNZ--apple.webmanifest
