@@ -6,7 +6,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+
+	"personal-website/middleware"
 )
+
+// Re-export GetAuthUser from middleware so all handlers can use it.
+var GetAuthUser = middleware.GetAuthUser
 
 // Root is the dependency container for all handlers.
 // Pass the DB connection at construction time.
@@ -80,4 +85,19 @@ func (r *Root) readJSON(rx *http.Request, v ...interface{}) map[string]interface
 	data := map[string]interface{}{}
 	json.NewDecoder(rx.Body).Decode(&data)
 	return data
+}
+
+// Package-level config setters (called from main.go before serving)
+
+// SetBlogUploadDir sets the blog upload directory.
+func SetBlogUploadDir(dir string) {
+	BLOG_UPLOAD_DIR = dir
+}
+
+// ProjectRoot is the server's project root directory.
+var ProjectRoot string
+
+// SetProjectRoot sets the project root for handlers that need file paths.
+func SetProjectRoot(root string) {
+	ProjectRoot = root
 }

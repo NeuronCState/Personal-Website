@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"personal-website/handlers"
 	"personal-website/models"
 	"personal-website/services"
 	"personal-website/tools"
@@ -102,6 +103,10 @@ func main() {
 
 	// 初始化
 	models.InitDB(ProjectRoot)
+	h := &handlers.Root{DB: models.DB}
+	handlers.Register(h)
+	handlers.SetBlogUploadDir(BLOG_UPLOAD_DIR)
+	handlers.SetProjectRoot(ProjectRoot)
 	initNAS()
 	tools.InitTokenStore(ProjectRoot)
 	initGraphQLResolvers()
@@ -132,30 +137,30 @@ func main() {
 	// ══════════════════════════════
 	// Blog / Wall 路由
 	// ══════════════════════════════
-	mux.HandleFunc("GET /api/blog/categories", handleGetCategories)
-	mux.HandleFunc("GET /api/blog/categories/{category}/stats", handleCategoryStats)
-	mux.HandleFunc("GET /api/blog/posts", handleGetPosts)
-	mux.HandleFunc("GET /api/blog/posts/{id}", handleGetPost)
-	mux.HandleFunc("POST /api/blog/posts", AuthRequired(handleCreatePost))
-	mux.HandleFunc("DELETE /api/blog/posts/{id}", AuthRequired(handleDeletePost))
-	mux.HandleFunc("POST /api/blog/posts/{id}/like", handleLikePost)
-	mux.HandleFunc("GET /api/blog/posts/{id}/comments", handleGetComments)
-	mux.HandleFunc("POST /api/blog/posts/{id}/comments", AuthRequired(handleCreateComment))
+	mux.HandleFunc("GET /api/blog/categories", h.HandleGetCategories)
+	mux.HandleFunc("GET /api/blog/categories/{category}/stats", h.HandleCategoryStats)
+	mux.HandleFunc("GET /api/blog/posts", h.HandleGetPosts)
+	mux.HandleFunc("GET /api/blog/posts/{id}", h.HandleGetPost)
+	mux.HandleFunc("POST /api/blog/posts", AuthRequired(h.HandleCreatePost))
+	mux.HandleFunc("DELETE /api/blog/posts/{id}", AuthRequired(h.HandleDeletePost))
+	mux.HandleFunc("POST /api/blog/posts/{id}/like", h.HandleLikePost)
+	mux.HandleFunc("GET /api/blog/posts/{id}/comments", h.HandleGetComments)
+	mux.HandleFunc("POST /api/blog/posts/{id}/comments", AuthRequired(h.HandleCreateComment))
 
 	// Blog articles
-	mux.HandleFunc("GET /api/blog/articles/categories", handleGetBlogCategories)
-	mux.HandleFunc("GET /api/blog/articles", handleGetArticles)
-	mux.HandleFunc("POST /api/blog/articles", AuthRequired(handleCreateArticle))
+	mux.HandleFunc("GET /api/blog/articles/categories", h.HandleGetBlogCategories)
+	mux.HandleFunc("GET /api/blog/articles", h.HandleGetArticles)
+	mux.HandleFunc("POST /api/blog/articles", AuthRequired(h.HandleCreateArticle))
 
 	// Notifications
-	mux.HandleFunc("GET /api/notifications", AuthRequired(handleGetNotifications))
-	mux.HandleFunc("POST /api/notifications/read", AuthRequired(handleMarkNotificationsRead))
-	mux.HandleFunc("GET /api/notifications/unread-count", AuthRequired(handleUnreadCount))
+	mux.HandleFunc("GET /api/notifications", AuthRequired(h.HandleGetNotifications))
+	mux.HandleFunc("POST /api/notifications/read", AuthRequired(h.HandleMarkNotificationsRead))
+	mux.HandleFunc("GET /api/notifications/unread-count", AuthRequired(h.HandleUnreadCount))
 
 	// Upload & Feedback
-	mux.HandleFunc("POST /api/blog/upload", AuthRequired(handleUploadFile))
-	mux.HandleFunc("POST /api/feedback", handleSubmitFeedback)
-	mux.HandleFunc("GET /api/feedback/status", handleFeedbackStatus)
+	mux.HandleFunc("POST /api/blog/upload", AuthRequired(h.HandleUploadFile))
+	mux.HandleFunc("POST /api/feedback", h.HandleSubmitFeedback)
+	mux.HandleFunc("GET /api/feedback/status", h.HandleFeedbackStatus)
 
 	// ══════════════════════════════
 	// Teach 路由
