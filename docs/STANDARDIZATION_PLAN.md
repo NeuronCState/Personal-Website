@@ -131,7 +131,7 @@ apps/frontend/src/
 ## 四、当前状态
 
 - [x] 本文档已创建
-- [ ] STEP-01：修复 Vite 配置
+- [x] STEP-01：修复 Vite 配置 ✅ (commit 502c0b8)
 - [ ] STEP-02：重编译 Go 服务器
 - [ ] STEP-03：Go 代码分层
 - [ ] STEP-04：前端 TypeScript 化
