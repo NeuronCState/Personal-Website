@@ -86,37 +86,40 @@ apps/go-server/
 | A1 | tools/sanitize.go 迁移 | ✅ |
 | A2 | tools/token_store.go 迁移 | ✅ |
 | A3 | tools/crypto.go 迁移 | ✅ |
-| A4 | middleware/middleware.go 迁移 | ✅ |
-| A5 | models/database.go 迁移（DB 全局变量保留在 package main） | ✅ |
+| A4 | middleware/middleware.go 迁移（+ models/user.go） | ✅ |
+| A5 | models/database.go 重构（DB → models.DB, InitDB → models.InitDB） | ✅ |
+| B1 | services/webvpn.go（WebVPNLogin/WebVPNSession/Login/ExtractStudentInfo/OCR） | ✅ |
+| B2 | services/auth_service.go（VerifyStudentIdentity） | ✅ |
+| B3 | handlers/handlers.go（Root struct, JSON helpers, GetAuthUser re-export） | ✅ |
+| B4 | handlers/auth.go（所有 auth handler） | ✅ |
+| B5 | handlers/blog.go（所有 blog/wall/article/notification/feedback handler） | ✅ |
+| B6 | main.go 路由改用 h.HandleXxx（blog routes） | ✅ |
 
-## Phase B：Handlers 包
+## 当前目录结构
 
-### B1. handlers/auth.go
-**现状：** ~390 行，handleRegister/handleLogin/handleLogout + User CRUD
-**操作：** 移到 `handlers/auth.go`，`package handlers`
-- import `models` 包获取 `User` 类型和 `GetUserByID/GetUserByUsername`
-- 需要在 root `main.go` 中初始化 `models.InitDB()`
+```
+apps/go-server/
+  main.go              ← 路由注册（blog 用 handlers，其他直接函数）
+  database.go          ← thin wrapper: type aliases + DB delegators
+  auth.go              ← 旧 auth handler（待迁移到 handlers/）
+  blog.go              ← 旧 blog handler（已迁移，保留备用）
+  teach.go              ← teach handler（仍在 main）
+  nas.go                ← NAS handler（仍在 main）
+  graphql.go            ← GraphQL（仍在 main）
+  tools/               ← package tools
+  models/              ← package models
+  middleware/          ← package middleware（备用，当前 main.go 用 middleware.go）
+  handlers/            ← package handlers（blog/auth 已迁入）
+  services/           ← package services
+```
 
-### B2. handlers/blog.go
-**现状：** ~770 行，handleCreatePost/handleGetPosts/handleCreateComment 等
-**操作：** 移到 `handlers/blog.go`
+## 待完成
 
-### B3. handlers/zectrix.go
-**现状：** Zectrix 相关 handler（待确认具体文件）
-**操作：** 移到 `handlers/`
-
-### B4. handlers/webvpn.go
-**现状：** WebVPN handler
-**操作：** 移到 `handlers/`
-
-### B5. 其他 handlers（crawl_pages, graphql, yooc, debug_login, monitor, logstore）
-**操作：** 依次迁移到 `handlers/`
-
-## Phase C：Services 包
-
-### C1. services/teach_service.go
-**现状：** `teach.go` 中 `handleTeachLogin` 等
-**操作：** 提取 teach 相关业务逻辑到 `services/`
+- [ ] auth handler 迁移到 handlers/（handleRegister → HandleRegister 等）
+- [ ] main.go 统一用 handlers.Root 注册所有路由
+- [ ] 清理 main/blog.go 中的重复 handler 代码
+- [ ] Phase C: services/teach_service.go（teach 业务逻辑）
+- [ ] Phase D: main.go 最终清理
 
 ### C2. services/nas_service.go
 **现状：** `nas.go`
