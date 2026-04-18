@@ -139,3 +139,12 @@ apps/go-server/
 - `handlers/auth.go`: 所有 auth handler 作为 `(*Root)` 方法
 - `main.go`: 创建 `handlers.Root{DB: models.DB}` 实例，路由指向 `h.HandleXxx`
 - 所有 handler 调用改为 `r.JSONError()` / `r.JSONOK()` 等
+
+### B2 操作记录
+**日期：** 2026-04-18
+**操作：** 迁移 blog.go → handlers/blog.go
+- blog handlers 使用: DB, jsonError/jsonOK, GetAuthUser, parseInt/getStr/getBool, models, tools/sanitize
+- handlers/blog.go: `(*Root)` 方法，`h.DB` 访问数据库
+- handlers/handlers.go: 添加 `GetAuthUser = middleware.GetAuthUser` 引用
+- blog.go (main): 删除已迁移的 handler 函数，保留 DB 相关的查询工具
+- main.go: 路由改用 `handlers.HandleXxx`（通过 h 包级变量模式）

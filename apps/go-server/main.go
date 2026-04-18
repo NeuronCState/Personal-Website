@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"personal-website/models"
 	"personal-website/services"
 	"personal-website/tools"
 )
@@ -100,7 +101,7 @@ func main() {
 	os.MkdirAll(BLOG_UPLOAD_DIR, 0755)
 
 	// 初始化
-	InitDB(ProjectRoot)
+	models.InitDB(ProjectRoot)
 	initNAS()
 	tools.InitTokenStore(ProjectRoot)
 	initGraphQLResolvers()

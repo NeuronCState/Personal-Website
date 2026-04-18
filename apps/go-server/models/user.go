@@ -4,7 +4,6 @@ package models
 import (
 	"database/sql"
 	"personal-website/tools"
-	"strings"
 	"time"
 )
 
@@ -59,16 +58,6 @@ func (u *User) ToDict(includeEmail bool) map[string]interface{} {
 		d["email"] = u.Email
 	}
 	return d
-}
-
-func nvl(vals ...string) string {
-	for _, v := range vals {
-		v = strings.TrimSpace(v)
-		if v != "" {
-			return v
-		}
-	}
-	return ""
 }
 
 // DecryptTeachPassword returns the decrypted teach password.

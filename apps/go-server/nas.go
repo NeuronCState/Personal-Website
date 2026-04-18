@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"personal-website/tools"
 )
 
 // ══════════════════════════════════════════
@@ -365,7 +367,7 @@ func handleNASDownload(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, 401, "请先登录")
 		return
 	}
-	userIDPtr := ResolveToken(token)
+	userIDPtr := tools.ResolveToken(token)
 	if userIDPtr == nil {
 		jsonError(w, 401, "无效令牌")
 		return

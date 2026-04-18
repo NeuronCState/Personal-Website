@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"personal-website/tools"
 )
 
 // ══════════════════════════════════════════════════════════════
@@ -639,7 +641,7 @@ func getUserIDFromRequest(r *http.Request) int {
 		return 0
 	}
 	token := strings.TrimPrefix(auth, "Bearer ")
-	uid := ResolveToken(token)
+	uid := tools.ResolveToken(token)
 	if uid == nil {
 		return 0
 	}

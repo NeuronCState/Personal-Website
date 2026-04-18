@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"personal-website/tools"
 )
 
 // ══════════════════════════════════════════
@@ -404,7 +406,7 @@ func RequestLogMiddleware(next http.Handler) http.Handler {
 			token = token[7:]
 		}
 		if token != "" {
-			uid := ResolveToken(token)
+			uid := tools.ResolveToken(token)
 			if uid != nil && *uid > 0 {
 				var uname string
 				if DB != nil {
