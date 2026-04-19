@@ -30,7 +30,7 @@ def make_request(method: str, endpoint: str,
         req = urllib.request.Request(url, method="DELETE")
     else:
         body = json.dumps(data or {}).encode()
-        req = urllib.request.Request(url, data=body,
+        req = urllib.request.Request(url, data=body, method=method,
                                     headers={"Content-Type": "application/json"})
 
     if token:
@@ -133,7 +133,8 @@ def test_route_contract(route: dict, user: TestUser) -> TestSuite:
                       f"type: {type(body).__name__}")
             # 201 或 200 表示成功
             if status in (200, 201):
-                has_result = any(k in body for k in ["success", "user", "post", "article", "message", "token"])
+                # GraphQL returns {"data": {...}} or {"data": {}, "errors": [...]}
+                has_result = any(k in body for k in ["success", "user", "post", "article", "message", "token", "data"])
                 suite.add(f"POST-成功结构", has_result, str(body)[:60])
             else:
                 # 错误响应应该有 message
