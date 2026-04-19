@@ -10343,11 +10343,15 @@ console.log('[GQL] ✓ GraphQL client ready — urql-style caching enabled');
                 await loadTodos();
                 updateStatus('已连接', 'online', zx.devices.length + ' 台设备');
                 connectBtn.textContent = '已连接';
+                const showBindBtnTop = document.getElementById('zectrix-show-bind-btn-top');
+                if (showBindBtnTop) showBindBtnTop.style.display = '';
                 setTimeout(() => connectBtn.textContent = '连接', 2000);
             } catch(e) {
                 toast('连接失败，请检查 API Key');
                 connectBtn.textContent = '连接';
                 updateStatus('未连接', 'offline');
+                const showBindBtnTop2 = document.getElementById('zectrix-show-bind-btn-top');
+                if (showBindBtnTop2) showBindBtnTop2.style.display = 'none';
             }
         });
     }
@@ -10362,53 +10366,60 @@ console.log('[GQL] ✓ GraphQL client ready — urql-style caching enabled');
         });
     }
 
-    // ── 绑定设备（显示 QR） ──
-    const showBindBtn = document.getElementById('zectrix-show-bind-btn');
-    const cancelBindBtn = document.getElementById('zectrix-cancel-bind-btn');
-    const bindQR = document.getElementById('zectrix-bind-qr');
-    const bindRow = document.getElementById('zectrix-bind-row');
+    // ── 绑定设备（弹窗模式） ──
+    const bindModal = document.getElementById('zectrix-bind-modal');
+    const bindModalClose = document.getElementById('zectrix-bind-modal-close');
     const bindCanvas = document.getElementById('zectrix-bind-canvas');
 
-    if (showBindBtn) {
-        showBindBtn.addEventListener('click', async () => {
-            if (!zx.apiKey) { toast('请先输入 API Key'); return; }
-            bindRow.style.display = 'none';
-            bindQR.style.display = '';
-            try {
-                const data = await apiGet('/bind');
-                if (!data) return;
-                zx.bindToken = data.token || data.bind_token || data.qr_token;
-                if (zx.bindToken && window.QRCode) {
-                    // 使用内联 QRCode 库生成
-                    if (bindCanvas) {
-                        new QRCode(bindCanvas, { text: zx.bindToken, width: 200, height: 200 });
-                    }
-                } else if (zx.bindToken) {
-                    // 简单文本显示
-                    if (bindCanvas) bindCanvas.replaceWith(Object.assign(document.createElement('div'), {
-                        id: 'zectrix-bind-canvas', textContent: zx.bindToken, style: 'word-break:break-all;font-size:12px;'
-                    }));
-                }
-                // 每 30 秒刷新 token
-                zx._bindInterval = setInterval(async () => {
-                    const d = await apiGet('/bind');
-                    if (d && d.token) {
-                        zx.bindToken = d.token;
-                        if (bindCanvas) {
-                            bindCanvas.innerHTML = '';
-                            new QRCode(bindCanvas, { text: zx.bindToken, width: 200, height: 200 });
-                        }
-                    }
-                }, 30000);
-            } catch(e) { toast('获取绑定码失败'); }
-        });
+    function openBindModal() {
+        if (!zx.apiKey) { toast('请先连接 API'); return; }
+        if (!bindModal) return;
+        bindModal.classList.add('is-open');
+        // 清空旧 canvas 内容，重新生成
+        if (bindCanvas) bindCanvas.innerHTML = '';
+        fetchBindToken();
+        // 每 30 秒刷新 token
+        if (zx._bindInterval) clearInterval(zx._bindInterval);
+        zx._bindInterval = setInterval(fetchBindToken, 30000);
     }
 
-    if (cancelBindBtn) {
-        cancelBindBtn.addEventListener('click', () => {
-            bindQR.style.display = 'none';
-            bindRow.style.display = '';
-            if (zx._bindInterval) { clearInterval(zx._bindInterval); zx._bindInterval = null; }
+    function closeBindModal() {
+        if (!bindModal) return;
+        bindModal.classList.remove('is-open');
+        if (zx._bindInterval) { clearInterval(zx._bindInterval); zx._bindInterval = null; }
+    }
+
+    async function fetchBindToken() {
+        try {
+            const data = await apiGet('/bind');
+            if (!data) return;
+            zx.bindToken = data.token || data.bind_token || data.qr_token;
+            if (zx.bindToken && window.QRCode && bindCanvas) {
+                bindCanvas.innerHTML = '';
+                new QRCode(bindCanvas, { text: zx.bindToken, width: 200, height: 200 });
+            } else if (zx.bindToken && bindCanvas) {
+                bindCanvas.innerHTML = '';
+                const div = document.createElement('div');
+                div.style.cssText = 'word-break:break-all;font-size:12px;color:var(--text-secondary);padding:.5rem;text-align:center';
+                div.textContent = zx.bindToken;
+                bindCanvas.appendChild(div);
+            }
+        } catch(e) { toast('获取绑定码失败'); }
+    }
+
+    // 新增 topbar 绑定按钮
+    const showBindBtnTop = document.getElementById('zectrix-show-bind-btn-top');
+    if (showBindBtnTop) showBindBtnTop.addEventListener('click', openBindModal);
+
+    // 旧的列内绑定按钮也保留（弹窗模式）
+    const showBindBtn = document.getElementById('zectrix-show-bind-btn');
+    if (showBindBtn) showBindBtn.addEventListener('click', openBindModal);
+
+    // 弹窗关闭
+    if (bindModalClose) bindModalClose.addEventListener('click', closeBindModal);
+    if (bindModal) {
+        bindModal.addEventListener('click', (e) => {
+            if (e.target === bindModal) closeBindModal();
         });
     }
 

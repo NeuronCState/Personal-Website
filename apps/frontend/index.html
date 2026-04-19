@@ -316,6 +316,15 @@ body{overflow:visible!important;overflow-y:auto!important;overflow-x:hidden!impo
     .zectrix-bind-row{display:flex;flex-direction:column;gap:.5rem;margin-bottom:.5rem}
     .zectrix-bind-qr-container{display:flex;flex-direction:column;align-items:center;gap:.6rem;padding:.75rem;background:var(--bg-glass-thin);border:1px solid var(--glass-border);border-radius:var(--radius-md)}
     .zectrix-bind-hint{font-size:.75rem;color:var(--text-tertiary);text-align:center}
+    .zectrix-bind-modal-overlay{position:fixed;inset:0;z-index:9900;display:flex;align-items:center;justify-content:center;padding:1rem;background:#120c0885;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);opacity:0;pointer-events:none;transition:opacity .28s ease}
+    .zectrix-bind-modal-overlay.is-open{opacity:1;pointer-events:auto}
+    .zectrix-bind-modal{background:var(--bg-glass-thick);border:1px solid var(--glass-border);border-radius:var(--radius-xl);box-shadow:var(--glass-shadow),var(--glass-inner-shadow),0 0 0 1px #ffffff0f inset;backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);padding:1.5rem;display:flex;flex-direction:column;align-items:center;gap:.75rem;min-width:280px;max-width:340px;transform:scale(.9) translateY(18px);transition:transform .38s cubic-bezier(.34,1.56,.64,1)}
+    .zectrix-bind-modal-overlay.is-open .zectrix-bind-modal{transform:scale(1) translateY(0)}
+    .zectrix-bind-modal-title{font-size:.95rem;font-weight:700;color:var(--text-primary);text-align:center}
+    .zectrix-bind-modal .zectrix-bind-qr-container{width:100%;background:var(--bg-glass-thin);border:1px solid var(--glass-border);border-radius:var(--radius-lg);padding:1rem}
+    .zectrix-bind-modal-close{flex-shrink:0;width:28px;height:28px;display:flex;align-items:center;justify-content:center;background:var(--bg-glass-thin);border:1px solid var(--glass-border);border-radius:var(--radius-full);color:var(--text-secondary);cursor:pointer;font-size:.9rem;transition:all .2s;position:absolute;top:.75rem;right:.75rem}
+    .zectrix-bind-modal-close:hover{background:var(--accent-light);border-color:var(--accent);color:var(--accent)}
+    .zectrix-bind-modal-wrap{position:relative;width:100%;max-width:340px}
     .zectrix-push-card{background:var(--bg-glass-thin);border:1px solid var(--glass-border);border-radius:var(--radius-lg);padding:.85rem;display:flex;flex-direction:column;gap:.65rem}
     .zectrix-push-card h4{display:flex;align-items:center;gap:.4rem;margin:0;font-size:.86rem;font-weight:700;color:var(--text-primary)}
     .zectrix-push-file-label{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.4rem;padding:1.2rem;border:2px dashed var(--glass-border);border-radius:var(--radius-md);cursor:pointer;transition:border-color .2s,background .2s;text-align:center}
@@ -2623,6 +2632,7 @@ body{overflow:visible!important;overflow-y:auto!important;overflow-x:hidden!impo
                     <span class="zectrix-status-dot offline" id="zectrix-status-dot"></span>
                     <span id="zectrix-status-text">未连接</span>
                 </div>
+                <button class="zectrix-btn zectrix-btn-secondary" id="zectrix-show-bind-btn-top" style="display:none;">+ 绑定设备</button>
             </div>
 
             <!-- 三栏内容区 -->
@@ -2636,14 +2646,6 @@ body{overflow:visible!important;overflow-y:auto!important;overflow-x:hidden!impo
                             <svg class="sf-icon" width="14" height="14"><use href="#ic-refresh"></use></svg>
                             刷新
                         </button>
-                    </div>
-                    <div class="zectrix-bind-row" id="zectrix-bind-row" style="display:none;">
-                        <button class="zectrix-btn zectrix-btn-secondary" id="zectrix-show-bind-btn">+ 绑定新设备</button>
-                    </div>
-                    <div id="zectrix-bind-qr" class="zectrix-bind-qr-container" style="display:none;">
-                        <p class="zectrix-bind-hint">用 Zectrix App 扫描下方二维码绑定设备</p>
-                        <canvas id="zectrix-bind-canvas"></canvas>
-                        <button class="zectrix-btn zectrix-btn-secondary" id="zectrix-cancel-bind-btn">取消</button>
                     </div>
                     <div id="zectrix-devices" class="zectrix-device-list"></div>
                     <div class="zectrix-empty-state" id="zectrix-devices-empty">暂无设备</div>
@@ -2733,6 +2735,18 @@ body{overflow:visible!important;overflow-y:auto!important;overflow-x:hidden!impo
                     </div>
                 </section>
 
+            </div>
+
+            <!-- 绑定设备弹窗 -->
+            <div class="zectrix-bind-modal-overlay" id="zectrix-bind-modal">
+                <div class="zectrix-bind-modal-wrap">
+                    <button class="zectrix-bind-modal-close" id="zectrix-bind-modal-close">✕</button>
+                    <div class="zectrix-bind-modal-title">绑定新设备</div>
+                    <div class="zectrix-bind-qr-container">
+                        <p class="zectrix-bind-hint">用 Zectrix App 扫描下方二维码绑定设备</p>
+                        <canvas id="zectrix-bind-canvas"></canvas>
+                    </div>
+                </div>
             </div>
         </div></div>
         <div id="about-page" class="page page-hidden">
