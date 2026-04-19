@@ -655,7 +655,6 @@ const BLOG_CATEGORY_MAP = {
 };
 
 /* loadBlogCards 已移除 —— 博客文章由 blog.js 中的 loadBlogArticles() 统一加载 */
-function _escHtml(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
 // ========================================
 // 页面切换功能

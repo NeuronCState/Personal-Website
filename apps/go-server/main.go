@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"personal-website/handlers"
+	"personal-website/internal/handler"
+	"personal-website/internal/store"
 	"personal-website/models"
 	"personal-website/services"
 	"personal-website/tools"
@@ -112,6 +114,18 @@ func main() {
 	initGraphQLResolvers()
 	go collectStats() // 后台系统监控
 	go services.StartOCRService() // 后台启动 ddddocr OCR 服务
+
+	// 初始化 WebSocket 服务器
+	handler.InitWSServer()
+
+	// 初始化 Bleve 全文索引
+	searchIndexPath := store.GetSearchIndexPath(ProjectRoot)
+	os.MkdirAll(filepath.Dir(searchIndexPath), 0755)
+	if err := store.InitSearchStore(searchIndexPath); err != nil {
+		log.Printf("[Search] 警告: Bleve 索引初始化失败: %v", err)
+	} else {
+		log.Printf("[Search] Bleve 索引已初始化: %s", searchIndexPath)
+	}
 
 	// 创建路由
 	mux := http.NewServeMux()
@@ -239,6 +253,7 @@ func main() {
 		json.NewEncoder(w).Encode(map[string]string{"encoding": encoding})
 	})
 	mux.HandleFunc("GET /events", handleLogEvents)
+	mux.HandleFunc("GET /ws", handler.HandleWS)
 	mux.HandleFunc("GET /db/api", AuthRequired(handleDBAPI))
 	mux.HandleFunc("DELETE /db/api/delete", AuthRequired(handleDBDelete))
 	mux.HandleFunc("POST /db/api/create", AuthRequired(handleDBCreate))

@@ -329,13 +329,32 @@ func findPython() string {
 	return ""
 }
 
-// OCRClassify runs OCR on the given image using ddddocr.
+// recognizePureGo attempts OCR using a pure Go library.
+// Currently a stub — returns error so Python fallback is always used.
+// TODO: integrate github.com/otiai10/goke or similar when available.
+func recognizePureGo(imageData []byte) (string, error) {
+	return "", fmt.Errorf("pure Go OCR not yet implemented")
+}
+
+// OCRClassify runs OCR on the given image.
+// Tries pure Go OCR first (no dependencies), then Python ddddocr via HTTP, then direct Python exec.
 func OCRClassify(imageData []byte) (string, error) {
+	// Try pure Go OCR first (fast, no external dependencies)
+	text, err := recognizePureGo(imageData)
+	if err == nil && len(text) >= 3 {
+		log.Printf("[OCR] Pure Go recognized: %s", text)
+		return text, nil
+	}
+	log.Printf("[OCR] Pure Go failed (%v), trying Python HTTP fallback...", err)
+
+	// Fall back to Python ddddocr HTTP service
 	if ocrViaHTTP != nil {
 		if text, err := ocrViaHTTP(imageData); err == nil {
 			return text, nil
 		}
 	}
+
+	// Last resort: direct Python exec
 	return ocrViaPython(imageData)
 }
 
