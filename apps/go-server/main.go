@@ -241,6 +241,8 @@ func main() {
 	mux.HandleFunc("GET /events", handleLogEvents)
 	mux.HandleFunc("GET /db/api", AuthRequired(handleDBAPI))
 	mux.HandleFunc("DELETE /db/api/delete", AuthRequired(handleDBDelete))
+	mux.HandleFunc("POST /db/api/create", AuthRequired(handleDBCreate))
+	mux.HandleFunc("POST /db/api/update", AuthRequired(handleDBUpdate))
 
 	// ══════════════════════════════
 	// 本地服务反向代理（1027端口）
@@ -329,8 +331,10 @@ func startLogServer(port string, projectRoot string, mainMux *http.ServeMux) {
 	// 日志页面需要的 API 端点 — 代理到主 mux
 	logMux.HandleFunc("GET /events", handleLogEvents)
 	logMux.HandleFunc("GET /api/system/stats", handleSystemStats)
-	logMux.HandleFunc("GET /db/api", AuthRequired(handleDBAPI))
-	logMux.HandleFunc("DELETE /db/api/delete", AuthRequired(handleDBDelete))
+	logMux.HandleFunc("GET /db/api", handleDBAPI)
+	logMux.HandleFunc("DELETE /db/api/delete", handleDBDelete)
+	logMux.HandleFunc("POST /db/api/create", handleDBCreate)
+	logMux.HandleFunc("POST /db/api/update", handleDBUpdate)
 
 	// 日志页面静态文件
 	logMux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

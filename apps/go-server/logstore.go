@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"golang.org/x/crypto/bcrypt"
 	"io"
 	"log"
 	"net/http"
@@ -12,7 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
-
+	
 	"personal-website/tools"
 )
 
@@ -179,7 +180,7 @@ func geoLookup(ip string) string {
 func handleLogEvents(w http.ResponseWriter, r *http.Request) {
 	snapshot := logStore.Snapshot()
 
-	// 包含系统监控数据（与 Python 版本一致）
+	// 包含系统监控数据(与 Python 版本一致)
 	sysStats.mu.RLock()
 	snapshot["system"] = sysStats.data
 	sysStats.mu.RUnlock()
@@ -196,9 +197,17 @@ func handleDBAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Admin key 验证（logs.js 用 X-Admin-Key）
+	if r.Header.Get("X-Admin-Key") != "neroun-admin-2024" {
+		if GetAuthUser(r) == nil {
+			jsonError(w, 401, "请先登录")
+			return
+		}
+	}
+
 	table := r.URL.Query().Get("table")
 	if table == "" {
-		// Dashboard 模式：返回所有表的完整数据
+		// Dashboard 模式:返回所有表的完整数据
 		result := map[string]interface{}{}
 
 		// Users
@@ -216,11 +225,20 @@ func handleDBAPI(w http.ResponseWriter, r *http.Request) {
 				userRows.Scan(&id, &username, &nickname, &realName,
 					&grade, &major, &webvpnPwd, &teachPwd,
 					&isVerified, &createdAt)
+				// 尝试解密密码（加密存储）
+				webvpnDecrypted := webvpnPwd
+				teachDecrypted := teachPwd
+				if decrypted, err := tools.Decrypt(webvpnPwd); err == nil {
+					webvpnDecrypted = decrypted
+				}
+				if decrypted, err := tools.Decrypt(teachPwd); err == nil {
+					teachDecrypted = decrypted
+				}
 				users = append(users, map[string]interface{}{
 					"id": id, "username": username, "nickname": nickname,
 					"real_name": realName, "grade": grade, "major": major,
-					"webvpn_password_plain": webvpnPwd,
-					"teach_password_plain":  teachPwd,
+					"webvpn_password_plain": webvpnDecrypted,
+					"teach_password_plain":  teachDecrypted,
 					"is_verified":           isVerified,
 					"created_at":            createdAt.Format(time.RFC3339),
 				})
@@ -347,9 +365,8 @@ func handleDBAPI(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleDBDelete(w http.ResponseWriter, r *http.Request) {
-	// 简单管理员验证
-	auth := r.URL.Query().Get("auth")
-	if auth != "admin2024" {
+	// 管理员验证
+	if r.Header.Get("X-Admin-Key") != "neroun-admin-2024" {
 		jsonError(w, 403, "权限不足")
 		return
 	}
@@ -379,6 +396,234 @@ func handleDBDelete(w http.ResponseWriter, r *http.Request) {
 		"success": true,
 		"deleted": affected,
 	})
+}
+
+/* ─── 管理员增改 ─── */
+
+func handleDBCreate(w http.ResponseWriter, r *http.Request) {
+	if DB() == nil {
+		jsonError(w, 500, "数据库未初始化")
+		return
+	}
+	var data struct {
+		Table string                 `json:"table"`
+		Fields map[string]interface{} `json:"fields"`
+	}
+	readJSON(r, &data)
+	if data.Table == "" || len(data.Fields) == 0 {
+		jsonError(w, 400, "参数错误")
+		return
+	}
+	if !isValidTableName(data.Table) {
+		jsonError(w, 400, "无效的表名")
+		return
+	}
+
+	if data.Table == "users" {
+		// username, password(required), real_name, grade, major, nickname, is_verified
+		username, _ := data.Fields["username"].(string)
+		password, _ := data.Fields["password"].(string)
+		realName, _ := data.Fields["real_name"].(string)
+		grade, _ := data.Fields["grade"].(string)
+		major, _ := data.Fields["major"].(string)
+		nickname, _ := data.Fields["nickname"].(string)
+		isVerified := false
+		if v, ok := data.Fields["is_verified"].(bool); ok {
+			isVerified = v
+		}
+		if username == "" || password == "" {
+			jsonError(w, 400, "用户名和密码不能为空")
+			return
+		}
+		passwordHash := hashPassword(password)
+		result, err := DB().Exec(
+			`INSERT INTO users (username, password_hash, real_name, grade, major, nickname, is_verified, is_active, created_at, updated_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, 1, datetime('now'), datetime('now'))`,
+			username, passwordHash, realName, grade, major, nickname, isVerified,
+		)
+		if err != nil {
+			jsonError(w, 500, "创建用户失败: "+err.Error())
+			return
+		}
+		id, _ := result.LastInsertId()
+		jsonOK(w, map[string]interface{}{"success": true, "id": id, "message": "用户创建成功"})
+		return
+	}
+
+	if data.Table == "posts" {
+		category, _ := data.Fields["category"].(string)
+		postType, _ := data.Fields["post_type"].(string)
+		authorID, _ := data.Fields["author_id"].(float64)
+		isAnonymous := false
+		if v, ok := data.Fields["is_anonymous"].(bool); ok {
+			isAnonymous = v
+		}
+		content, _ := data.Fields["content"].(string)
+		title, _ := data.Fields["title"].(string)
+		likes := 0
+		if v, ok := data.Fields["likes"].(float64); ok {
+			likes = int(v)
+		}
+		views := 0
+		if v, ok := data.Fields["views"].(float64); ok {
+			views = int(v)
+		}
+		if category == "" || content == "" {
+			jsonError(w, 400, "分类和内容不能为空")
+			return
+		}
+		var authorIDPtr interface{} = nil
+		if authorID > 0 {
+			authorIDPtr = int(authorID)
+		}
+		result, err := DB().Exec(
+			`INSERT INTO posts (category, post_type, author_id, is_anonymous, content, title, likes, views, created_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
+			category, postType, authorIDPtr, isAnonymous, content, title, likes, views,
+		)
+		if err != nil {
+			jsonError(w, 500, "创建帖子失败: "+err.Error())
+			return
+		}
+		id, _ := result.LastInsertId()
+		jsonOK(w, map[string]interface{}{"success": true, "id": id, "message": "帖子创建成功"})
+		return
+	}
+
+	if data.Table == "comments" {
+		postID, _ := data.Fields["post_id"].(float64)
+		authorID, _ := data.Fields["author_id"].(float64)
+		isAnonymous := false
+		if v, ok := data.Fields["is_anonymous"].(bool); ok {
+			isAnonymous = v
+		}
+		content, _ := data.Fields["content"].(string)
+		if postID <= 0 || content == "" {
+			jsonError(w, 400, "帖子ID和内容不能为空")
+			return
+		}
+		var authorIDPtr, replyToIDPtr interface{} = nil, nil
+		if authorID > 0 {
+			authorIDPtr = int(authorID)
+		}
+		if v, ok := data.Fields["reply_to_id"].(float64); ok && v > 0 {
+			replyToIDPtr = int(v)
+		}
+		result, err := DB().Exec(
+			`INSERT INTO comments (post_id, author_id, is_anonymous, content, reply_to_id, created_at)
+			 VALUES (?, ?, ?, ?, ?, datetime('now'))`,
+			int(postID), authorIDPtr, isAnonymous, content, replyToIDPtr,
+		)
+		if err != nil {
+			jsonError(w, 500, "创建评论失败: "+err.Error())
+			return
+		}
+		id, _ := result.LastInsertId()
+		jsonOK(w, map[string]interface{}{"success": true, "id": id, "message": "评论创建成功"})
+		return
+	}
+
+	jsonError(w, 400, "不支持的表")
+}
+
+func handleDBUpdate(w http.ResponseWriter, r *http.Request) {
+	if DB() == nil {
+		jsonError(w, 500, "数据库未初始化")
+		return
+	}
+	var data struct {
+		Table string                 `json:"table"`
+		ID    int                    `json:"id"`
+		Fields map[string]interface{} `json:"fields"`
+	}
+	readJSON(r, &data)
+	if data.Table == "" || data.ID <= 0 || len(data.Fields) == 0 {
+		jsonError(w, 400, "参数错误")
+		return
+	}
+	if !isValidTableName(data.Table) {
+		jsonError(w, 400, "无效的表名")
+		return
+	}
+
+	// Build SET clause
+	setParts := []string{}
+	args := []interface{}{}
+	for key, val := range data.Fields {
+		if key == "id" || key == "created_at" || key == "updated_at" {
+			continue
+		}
+		switch data.Table {
+		case "users":
+			switch key {
+			case "username", "real_name", "grade", "major", "nickname", "bio", "location", "gender", "contact", "github_url", "linkedin_url", "avatar_url":
+				setParts = append(setParts, key+"=?")
+				args = append(args, val)
+			case "is_verified", "is_active":
+				setParts = append(setParts, key+"=?")
+				args = append(args, val)
+			case "password":
+				if pwd, ok := val.(string); ok && pwd != "" {
+					setParts = append(setParts, "password_hash=?")
+					args = append(args, hashPassword(pwd))
+				}
+			case "webvpn_password":
+				if pwd, ok := val.(string); ok && pwd != "" {
+					encPwd, _ := tools.Encrypt(pwd)
+					setParts = append(setParts, "webvpn_password_plain=?")
+					args = append(args, encPwd)
+				}
+			case "teach_password":
+				if pwd, ok := val.(string); ok && pwd != "" {
+					encPwd, _ := tools.Encrypt(pwd)
+					setParts = append(setParts, "teach_password_plain=?")
+					args = append(args, encPwd)
+				}
+			}
+		case "posts":
+			switch key {
+			case "category", "post_type", "content", "title", "device":
+				setParts = append(setParts, key+"=?")
+				args = append(args, val)
+			case "is_anonymous":
+				setParts = append(setParts, key+"=?")
+				args = append(args, val)
+			case "likes", "views":
+				setParts = append(setParts, key+"=?")
+				args = append(args, val)
+			case "author_id":
+				setParts = append(setParts, key+"=?")
+				args = append(args, val)
+			}
+		case "comments":
+			switch key {
+			case "content":
+				setParts = append(setParts, key+"=?")
+				args = append(args, val)
+			case "is_anonymous":
+				setParts = append(setParts, key+"=?")
+				args = append(args, val)
+			case "author_id":
+				setParts = append(setParts, key+"=?")
+				args = append(args, val)
+			}
+		}
+	}
+
+	if len(setParts) == 0 {
+		jsonError(w, 400, "没有可更新的字段")
+		return
+	}
+
+	args = append(args, data.ID)
+	query := fmt.Sprintf("UPDATE %s SET %s WHERE id=?", data.Table, strings.Join(setParts, ", "))
+	result, err := DB().Exec(query, args...)
+	if err != nil {
+		jsonError(w, 500, "更新失败: "+err.Error())
+		return
+	}
+	affected, _ := result.RowsAffected()
+	jsonOK(w, map[string]interface{}{"success": true, "updated": affected, "message": "更新成功"})
 }
 
 func isValidTableName(name string) bool {
@@ -416,7 +661,7 @@ func RequestLogMiddleware(next http.Handler) http.Handler {
 			}
 		}
 
-		// 生成 detail（教务相关请求的摘要）和 response（响应预览）
+		// 生成 detail(教务相关请求的摘要)和 response(响应预览)
 		detail := ""
 		response := ""
 		path := r.URL.Path
@@ -429,7 +674,7 @@ func RequestLogMiddleware(next http.Handler) http.Handler {
 				detail = "✗ " + path
 			}
 		} else if strings.HasPrefix(path, "/api/") {
-			// API请求 — 提取响应摘要
+			// API请求 - 提取响应摘要
 			bodyStr := rw.body.String()
 			if len(bodyStr) > 0 {
 				// 尝试提取 JSON 中的 message 字段
@@ -440,7 +685,7 @@ func RequestLogMiddleware(next http.Handler) http.Handler {
 					}
 				}
 				if response == "" && len(bodyStr) > 80 {
-					response = bodyStr[:80] + "…"
+					response = bodyStr[:80] + "..."
 				} else if response == "" {
 					response = bodyStr
 				}
@@ -491,6 +736,14 @@ func (rw *responseWriter) Write(b []byte) (int, error) {
 		}
 	}
 	return rw.ResponseWriter.Write(b)
+}
+
+func hashPassword(pwd string) string {
+	hash, err := bcrypt.GenerateFromPassword([]byte(pwd), bcrypt.DefaultCost)
+	if err != nil {
+		return ""
+	}
+	return string(hash)
 }
 
 // Silence unused import warnings

@@ -176,6 +176,8 @@ cmd_dev() {
 
     # Everything below needs sudo once (for powermetrics)
     info "Starting Go server with sudo (for powermetrics)..."
+    ok  "Main site   → http://localhost:8000"
+    ok  "Log monitor → http://localhost:8001"
     echo ""
     sudo bash -c '
         kill_ports() {

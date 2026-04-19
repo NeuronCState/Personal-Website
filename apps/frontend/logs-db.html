@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Database · 数据库查看</title>
+    <link rel="stylesheet" href="/logs.css" />
+    <link href="https://cdn.jsdelivr.net/npm/@fontsource/misans@5.0.0/index.min.css" rel="stylesheet">
+    <style>
+        /* ── 导航条 ── */
+        .nav-tabs {
+            display: flex;
+            gap: 6px;
+            padding: 0 36px;
+            background: rgba(15,17,21,0.4);
+            border-bottom: 1px solid var(--border);
+        }
+        .nav-tab {
+            padding: 10px 18px;
+            font-size: 0.85rem;
+            color: var(--muted);
+            text-decoration: none;
+            border-bottom: 2px solid transparent;
+            transition: all 0.2s;
+        }
+        .nav-tab:hover { color: var(--text); }
+        .nav-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+        /* ── 选项卡切换 ── */
+        .tab-buttons { display: flex; gap: 8px; margin-bottom: 18px; }
+        .tab-btn {
+            padding: 8px 20px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            background: var(--panel);
+            color: var(--muted);
+            cursor: pointer;
+            font-size: 0.85rem;
+            transition: all 0.2s;
+        }
+        .tab-btn:hover { background: var(--panel-strong); color: var(--text); }
+        .tab-btn.active { background: rgba(109,214,255,0.12); color: var(--accent); border-color: rgba(109,214,255,0.3); }
+
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        /* ── 密码单元格 ── */
+        .pw-cell {
+            position: relative;
+            cursor: pointer;
+            user-select: none;
+        }
+        .pw-cell .pw-mask { color: var(--muted); }
+        .pw-cell .pw-real { display: none; color: #fbbf24; font-family: ui-monospace, Consolas, monospace; }
+        .pw-cell.revealed .pw-mask { display: none; }
+        .pw-cell.revealed .pw-real { display: inline; }
+
+        /* ── 状态标签 ── */
+        .tag {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 6px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+        .tag.verified { background: rgba(87,214,141,0.15); color: var(--green); }
+        .tag.unverified { background: rgba(255,107,107,0.12); color: var(--red); }
+        .tag.active { background: rgba(87,214,141,0.15); color: var(--green); }
+        .tag.inactive { background: rgba(255,107,107,0.12); color: var(--red); }
+        .tag.cat {
+            background: rgba(109,214,255,0.12);
+            color: var(--accent);
+        }
+
+        /* ── 内容预览 ── */
+        .content-preview {
+            max-width: 350px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            color: var(--text);
+        }
+
+        /* ── 空表提示 ── */
+        .empty-hint {
+            padding: 32px;
+            text-align: center;
+            color: var(--muted);
+            font-size: 0.9rem;
+        }
+
+        /* ── 刷新按钮 ── */
+        .refresh-btn {
+            padding: 6px 16px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: var(--panel);
+            color: var(--accent);
+            cursor: pointer;
+            font-size: 0.8rem;
+            transition: all 0.2s;
+        }
+        .refresh-btn:hover { background: rgba(109,214,255,0.12); }
+
+        /* ── 删除按钮 ── */
+        .del-btn {
+            padding: 3px 10px;
+            border-radius: 6px;
+            border: 1px solid rgba(255,107,107,0.3);
+            background: rgba(255,107,107,0.1);
+            color: var(--red);
+            cursor: pointer;
+            font-size: 0.72rem;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+        .del-btn:hover { background: rgba(255,107,107,0.25); border-color: var(--red); }
+
+        /* ── 确认对话框 ── */
+        .confirm-overlay {
+            position: fixed; inset: 0;
+            background: rgba(0,0,0,0.6);
+            display: flex; align-items: center; justify-content: center;
+            z-index: 9999;
+            backdrop-filter: blur(4px);
+            animation: fadeIn 0.15s;
+        }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .confirm-box {
+            background: var(--panel-strong, #1e2028);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 24px 28px;
+            max-width: 420px;
+            text-align: center;
+        }
+        .confirm-box h3 { margin: 0 0 8px; color: var(--text); font-size: 1rem; }
+        .confirm-box p { color: var(--muted); font-size: 0.85rem; margin: 0 0 14px; }
+        .confirm-btns { display: flex; gap: 10px; justify-content: center; }
+        .confirm-btns button {
+            padding: 7px 22px; border-radius: 8px; border: none;
+            font-size: 0.82rem; font-weight: 600; cursor: pointer;
+            transition: all 0.2s; font-family: inherit;
+        }
+        .confirm-cancel { background: var(--panel); color: var(--text); border: 1px solid var(--border) !important; }
+        .confirm-cancel:hover { background: var(--panel-strong); }
+        .confirm-delete { background: var(--red); color: #fff; }
+        .confirm-delete:hover { background: #e04040; }
+
+        /* 级联删除选项 */
+        .cascade-options {
+            text-align: left;
+            margin: 12px 0 16px;
+            padding: 10px 14px;
+            background: rgba(255,255,255,0.03);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+        }
+        .cascade-options label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 0;
+            font-size: 0.82rem;
+            color: var(--text);
+            cursor: pointer;
+        }
+        .cascade-options label:hover { color: var(--accent); }
+        .cascade-options input[type="checkbox"] {
+            accent-color: var(--red);
+            width: 15px; height: 15px;
+        }
+        .cascade-hint {
+            font-size: 0.72rem;
+            color: var(--muted);
+            margin-top: 4px;
+            text-align: left;
+        }
+
+        .topbar-actions { display: flex; align-items: center; gap: 12px; }
+    </style>
+</head>
+
+<body>
+    <div class="bg"></div>
+
+    <header class="topbar">
+        <div class="brand">
+            <div class="dot" style="background: var(--accent); box-shadow: 0 0 10px rgba(109,214,255,0.6);"></div>
+            <div>
+                <h1>Database Viewer</h1>
+                <p>用户 · 帖子 · 评论 数据查看</p>
+            </div>
+        </div>
+        <div class="topbar-actions">
+            <button class="refresh-btn" onclick="loadData()">🔄 刷新数据</button>
+            <div class="meta">
+                <div class="meta-item">
+                    <span class="label">数据库</span>
+                    <span class="value ok" id="db-status">SQLite</span>
+                </div>
+                <div class="meta-item">
+                    <span class="label">更新时间</span>
+                    <span class="value" id="update-time">--:--:--</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 页面导航 -->
+    <nav class="nav-tabs">
+        <a href="/" class="nav-tab">📊 Live Logs</a>
+        <a href="/db" class="nav-tab active">🗄️ Database</a>
+    </nav>
+
+    <main class="container">
+        <!-- 统计卡片 -->
+        <section class="stats">
+            <div class="stat-card">
+                <div class="stat-title">注册用户</div>
+                <div class="stat-value" id="user-count">0</div>
+                <div class="stat-sub">含学号 · 密码 · 姓名</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-title">校园墙帖子</div>
+                <div class="stat-value" id="post-count">0</div>
+                <div class="stat-sub">所有分类累计</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-title">评论数量</div>
+                <div class="stat-value" id="comment-count">0</div>
+                <div class="stat-sub">帖子评论累计</div>
+            </div>
+        </section>
+
+        <!-- 选项卡 -->
+        <div class="tab-buttons">
+            <button class="tab-btn active" onclick="switchTab('users')">👤 用户表</button>
+            <button class="tab-btn" onclick="switchTab('posts')">📝 帖子表</button>
+            <button class="tab-btn" onclick="switchTab('comments')">💬 评论表</button>
+        </div>
+
+        <!-- 用户表 -->
+        <div id="tab-users" class="tab-content active">
+            <div class="panel">
+                <div class="panel-header">
+                    <h2>用户数据</h2>
+                    <span class="hint">点击密码列可显示/隐藏明文</span>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>学号</th>
+                                <th>姓名</th>
+                                <th>年级</th>
+                                <th>专业</th>
+                                <th>WebVPN 密码</th>
+                                <th>教务密码</th>
+                                <th>验证</th>
+                                <th>注册时间</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="users-body"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- 帖子表 -->
+        <div id="tab-posts" class="tab-content">
+            <div class="panel">
+                <div class="panel-header">
+                    <h2>帖子数据</h2>
+                    <span class="hint">最近 200 条</span>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>分类</th>
+                                <th>作者</th>
+                                <th>内容</th>
+                                <th>❤️</th>
+                                <th>👁️</th>
+                                <th>匿名</th>
+                                <th>发布时间</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="posts-body"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- 评论表 -->
+        <div id="tab-comments" class="tab-content">
+            <div class="panel">
+                <div class="panel-header">
+                    <h2>评论数据</h2>
+                    <span class="hint">最近 200 条</span>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>帖子ID</th>
+                                <th>作者</th>
+                                <th>内容</th>
+                                <th>匿名</th>
+                                <th>时间</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="comments-body"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        function esc(str) {
+            return String(str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+        }
+
+        function fmtTime(t) {
+            if (!t) return '-';
+            try {
+                const d = new Date(t);
+                if (isNaN(d)) return t;
+                return d.toLocaleString('zh-CN', { month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit' });
+            } catch { return t; }
+        }
+
+        function switchTab(name) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+            document.getElementById('tab-' + name).classList.add('active');
+            event.target.classList.add('active');
+        }
+
+        function togglePw(el) {
+            el.classList.toggle('revealed');
+        }
+
+        function pwCell(val) {
+            if (!val) return '<span class="muted">（空）</span>';
+            return `<span class="pw-cell" onclick="togglePw(this)"><span class="pw-mask">••••••</span><span class="pw-real">${esc(val)}</span></span>`;
+        }
+
+        const CATEGORY_MAP = {
+            confession: '表白墙', treehole: '树洞', help: '求助',
+            market: '二手', food: '美食', game: '游戏',
+            feedback: '吐槽', lost: '失物',
+        };
+
+        function renderUsers(users) {
+            const body = document.getElementById('users-body');
+            if (!users.length) { body.innerHTML = '<tr><td colspan="10" class="empty-hint">暂无注册用户</td></tr>'; return; }
+            body.innerHTML = users.map(u => `
+                <tr>
+                    <td class="mono">${u.id}</td>
+                    <td class="mono" style="color:var(--accent);font-weight:600;">${esc(u.username)}</td>
+                    <td>${esc(u.real_name || '—')}</td>
+                    <td class="muted">${esc(u.grade || '—')}</td>
+                    <td class="muted" style="max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(u.major || '—')}</td>
+                    <td>${pwCell(u.webvpn_password_plain)}</td>
+                    <td>${pwCell(u.teach_password_plain)}</td>
+                    <td>${u.is_verified ? '<span class="tag verified">✅ 已验证</span>' : '<span class="tag unverified">未验证</span>'}</td>
+                    <td class="muted">${fmtTime(u.created_at)}</td>
+                    <td><button class="del-btn" onclick="confirmDelete('users',${u.id},'${esc(u.username)}')">删除</button></td>
+                </tr>
+            `).join('');
+        }
+
+        function renderPosts(posts) {
+            const body = document.getElementById('posts-body');
+            if (!posts.length) { body.innerHTML = '<tr><td colspan="9" class="empty-hint">暂无帖子</td></tr>'; return; }
+            body.innerHTML = posts.map(p => {
+                const authorName = p.is_anonymous ? '匿名' : (p.author_real_name || p.author_username || `#${p.author_id}`);
+                const catLabel = CATEGORY_MAP[p.category] || p.category;
+                const preview = (p.content || '').slice(0, 60) + ((p.content||'').length > 60 ? '…' : '');
+                return `
+                <tr>
+                    <td class="mono">${p.id}</td>
+                    <td><span class="tag cat">${esc(catLabel)}</span></td>
+                    <td class="user-cell">${esc(authorName)}</td>
+                    <td class="content-preview">${esc(preview)}</td>
+                    <td>${p.likes || 0}</td>
+                    <td>${p.views || 0}</td>
+                    <td>${p.is_anonymous ? '是' : '否'}</td>
+                    <td class="muted">${fmtTime(p.created_at)}</td>
+                    <td><button class="del-btn" onclick="confirmDelete('posts',${p.id},'帖子#${p.id}')">删除</button></td>
+                </tr>`;
+            }).join('');
+        }
+
+        function renderComments(comments) {
+            const body = document.getElementById('comments-body');
+            if (!comments.length) { body.innerHTML = '<tr><td colspan="7" class="empty-hint">暂无评论</td></tr>'; return; }
+            body.innerHTML = comments.map(c => {
+                const author = c.is_anonymous ? '匿名' : (c.author_real_name || `#${c.author_id}`);
+                const preview = (c.content || '').slice(0, 80) + ((c.content||'').length > 80 ? '…' : '');
+                return `
+                <tr>
+                    <td class="mono">${c.id}</td>
+                    <td class="mono">${c.post_id}</td>
+                    <td class="user-cell">${esc(author)}</td>
+                    <td class="content-preview">${esc(preview)}</td>
+                    <td>${c.is_anonymous ? '是' : '否'}</td>
+                    <td class="muted">${fmtTime(c.created_at)}</td>
+                    <td><button class="del-btn" onclick="confirmDelete('comments',${c.id},'评论#${c.id}')">删除</button></td>
+                </tr>`;
+            }).join('');
+        }
+
+        async function loadData() {
+            try {
+                const res = await fetch('/db/api', { cache: 'no-store' });
+                const data = await res.json();
+
+                document.getElementById('user-count').textContent = data.stats.user_count || 0;
+                document.getElementById('post-count').textContent = data.stats.post_count || 0;
+                document.getElementById('comment-count').textContent = data.stats.comment_count || 0;
+                document.getElementById('update-time').textContent = new Date().toLocaleTimeString('zh-CN');
+
+                renderUsers(data.users || []);
+                renderPosts(data.posts || []);
+                renderComments(data.comments || []);
+
+                if (data.error) {
+                    document.getElementById('db-status').textContent = '错误';
+                    document.getElementById('db-status').classList.remove('ok');
+                } else {
+                    document.getElementById('db-status').textContent = 'SQLite ✓';
+                    document.getElementById('db-status').classList.add('ok');
+                }
+            } catch (e) {
+                document.getElementById('db-status').textContent = '连接失败';
+                document.getElementById('db-status').classList.remove('ok');
+            }
+        }
+
+        // 首次加载
+        loadData();
+
+        // ── 删除确认 ──
+        const TABLE_LABELS = { users: '用户', posts: '帖子', comments: '评论' };
+
+        function confirmDelete(table, id, label) {
+            const overlay = document.createElement('div');
+            overlay.className = 'confirm-overlay';
+
+            // 用户删除：显示可选级联选项；帖子删除：附带评论提示
+            let cascadeHtml = '';
+            if (table === 'users') {
+                cascadeHtml = `
+                    <div class="cascade-options">
+                        <label><input type="checkbox" id="chk-comments"> 同时删除该用户的评论</label>
+                        <label><input type="checkbox" id="chk-posts"> 同时删除该用户的帖子</label>
+                        <label><input type="checkbox" id="chk-nas-personal"> 同时删除 NAS 个人文件</label>
+                        <label><input type="checkbox" id="chk-nas-shared"> 同时删除 NAS 已上传的共享文件</label>
+                    </div>
+                    <div class="cascade-hint">不勾选则仅删除用户账号，保留其内容数据</div>`;
+            } else if (table === 'posts') {
+                cascadeHtml = '<br><span style="color:var(--red);font-size:0.78rem;">⚠ 将同时删除该帖子的所有评论</span>';
+            }
+
+            overlay.innerHTML = `
+                <div class="confirm-box">
+                    <h3>确认删除</h3>
+                    <p>删除 ${TABLE_LABELS[table]} <b style="color:var(--accent)">${esc(label)}</b> ？此操作不可恢复。</p>
+                    ${cascadeHtml}
+                    <div class="confirm-btns">
+                        <button class="confirm-cancel" id="cfm-cancel">取消</button>
+                        <button class="confirm-delete" id="cfm-ok">删除</button>
+                    </div>
+                </div>`;
+            document.body.appendChild(overlay);
+            overlay.querySelector('#cfm-cancel').onclick = () => overlay.remove();
+            overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
+
+            overlay.querySelector('#cfm-ok').onclick = async () => {
+                overlay.querySelector('#cfm-ok').textContent = '删除中…';
+                overlay.querySelector('#cfm-ok').disabled = true;
+
+                // 构建请求体
+                const body = { table, id };
+                if (table === 'users') {
+                    body.delete_comments    = overlay.querySelector('#chk-comments')?.checked || false;
+                    body.delete_posts       = overlay.querySelector('#chk-posts')?.checked || false;
+                    body.delete_nas_personal = overlay.querySelector('#chk-nas-personal')?.checked || false;
+                    body.delete_nas_shared  = overlay.querySelector('#chk-nas-shared')?.checked || false;
+                }
+
+                try {
+                    const res = await fetch('/db/api/delete', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'X-Admin-Key': 'neroun-admin-2024' },
+                        body: JSON.stringify(body)
+                    });
+                    const data = await res.json();
+                    if (data.success) {
+                        overlay.remove();
+                        loadData();
+                    } else {
+                        alert('删除失败: ' + (data.message || ''));
+                        overlay.remove();
+                    }
+                } catch (e) {
+                    alert('请求失败');
+                    overlay.remove();
+                }
+            };
+        }
+    </script>
+</body>
+
+</html>
