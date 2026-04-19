@@ -254,10 +254,10 @@ func main() {
 	})
 	mux.HandleFunc("GET /events", handleLogEvents)
 	mux.HandleFunc("GET /ws", handler.HandleWS)
-	mux.HandleFunc("GET /db/api", AuthRequired(handleDBAPI))
-	mux.HandleFunc("DELETE /db/api/delete", AuthRequired(handleDBDelete))
-	mux.HandleFunc("POST /db/api/create", AuthRequired(handleDBCreate))
-	mux.HandleFunc("POST /db/api/update", AuthRequired(handleDBUpdate))
+	mux.HandleFunc("GET /db/api", handleDBAPI)
+	mux.HandleFunc("DELETE /db/api/delete", handleDBDelete)
+	mux.HandleFunc("POST /db/api/create", handleDBCreate)
+	mux.HandleFunc("POST /db/api/update", handleDBUpdate)
 
 	// ══════════════════════════════
 	// 本地服务反向代理（1027端口）
