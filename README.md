@@ -33,7 +33,9 @@ Personal-Website-Restored/
 │   │   ├── images/              #   图片资源
 │   │   ├── assets/              #   静态公共资源
 │   │   ├── wgpu-renderer/       #   WebGPU 粒子渲染器（Rust → WASM）
-│   │   ├── logs.html            #   实时日志监控页
+│   │   ├── logs.html            #   日志监控页（实时 + DB 管理）
+│   │   ├── logs.css             #   日志页样式
+│   │   ├── logs.js              #   日志页逻辑
 │   │   ├── logs-db.html         #   日志数据库查询页
 │   │   └── dist/                #   编译产物（从 webarchive 提取的最新版本）
 │   │
@@ -84,6 +86,7 @@ go build -o personal-website .
 cd ../..
 ./apps/go-server/personal-website
 # 访问 http://localhost:8000
+# 日志 http://localhost:8001/logs.html
 ```
 
 ### 一键启动
@@ -111,6 +114,23 @@ start.bat
 | 教务 | `POST /api/teach/login` `POST /api/teach/schedule` | 课表 / 成绩 |
 | NAS | `GET /api/nas/files` `POST /api/nas/upload` | 文件管理 |
 | 监控 | `GET /api/system/stats` `GET /events` | 系统状态 / SSE 日志 |
+| DB 管理 | `GET /db/api` `POST /db/api/create` `POST /db/api/update` `DELETE /db/api/delete` | 日志页数据库增删改查 |
+
+## 端口说明
+
+| 端口 | 服务 |
+|------|------|
+| 8000 | 主站（前端 + API） |
+| 8001 | 日志监控页（`/logs.html`）— 系统状态、请求日志、数据库管理 |
+
+## 数据库管理
+
+日志监控页的 **Database** 标签支持直接管理数据：
+
+- 查看 / 搜索 users、posts、comments 三张表
+- 新增、编辑、删除记录
+- 查看年级、专业、WebVPN 密码、教务密码（点击显示明文）
+- 管理员认证：`X-Admin-Key: neroun-admin-2024`（已集成于日志页）
 
 ## 恢复说明
 
