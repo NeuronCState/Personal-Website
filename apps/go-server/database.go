@@ -54,5 +54,3 @@ func nvl(vals ...string) string {
 	}
 	return ""
 }
-
-

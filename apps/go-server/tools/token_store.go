@@ -3,6 +3,7 @@ package tools
 
 import (
 	"crypto/rand"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"os"
@@ -12,6 +13,12 @@ import (
 	"sync"
 	"time"
 )
+
+// DB is the global database connection, set by main after InitDB.
+var DB *sql.DB
+
+// GetDB returns the current DB connection.
+func GetDB() *sql.DB { return DB }
 
 // TokenRecord represents a stored authentication token.
 type TokenRecord struct {
