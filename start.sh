@@ -177,12 +177,29 @@ cmd_dev() {
     # Everything below needs sudo once (for powermetrics)
     info "Starting Go server with sudo (for powermetrics)..."
     echo ""
-    sudo bash -c "
+    sudo bash -c '
+        kill_ports() {
+            for PORT in 8000 8001 8002; do
+                PIDS=$(lsof -ti :$PORT 2>/dev/null || true)
+                if [ -n "$PIDS" ]; then
+                    echo "$PIDS" | xargs kill -9 2>/dev/null || true
+                fi
+            done
+            sleep 1
+        }
         kill_ports
-        echo ''
+        echo ""
         cd apps/go-server
         ./personal-website
-    "
+    '
+
+    # Kill any remaining processes on our ports (user-level, in case sudo had nothing to kill)
+    for PORT in 8000 8001 8002; do
+        PIDS=$(lsof -ti :$PORT 2>/dev/null || true)
+        if [ -n "$PIDS" ]; then
+            echo "$PIDS" | xargs kill -9 2>/dev/null || true
+        fi
+    done
 }
 
 cmd_build() {
