@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite'
 import { resolve, dirname } from 'path'
 import { fileURLToPath } from 'url'
-import { compression } from 'vite-plugin-compression'
+import compression from 'vite-plugin-compression'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
@@ -18,7 +18,7 @@ export default defineConfig({
     sourcemap: false,
     // CSS code splitting
     cssCodeSplit: true,
-    // Minify with terser (built-in)
+    // Minify with esbuild (built-in)
     minify: 'esbuild',
     // Rollup options
     rollupOptions: {
