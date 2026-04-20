@@ -7,12 +7,18 @@ import (
 	"fmt"
 	"golang.org/x/crypto/bcrypt"
 	"io"
-	"log"
+	stdlog "log"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/blevesearch/bleve"
+	bq "github.com/blevesearch/bleve/search/query"
+	"github.com/gorilla/websocket"
 
 	"personal-website/tools"
 )
@@ -84,6 +90,28 @@ func (ls *LogStore) AddRequest(rec LogRecord) {
 		}
 		ls.clients[rec.IP] = client
 	}
+
+	// Async: broadcast to WebSocket and index to Bleve (after lock release)
+	go func() {
+		snapshot := ls.Snapshot()
+		if data, err := json.Marshal(snapshot); err == nil {
+			wsBroadcast(data)
+		}
+		searchIndexAsync(RequestLogDoc{
+			ID:        fmt.Sprintf("%d-%d", time.Now().UnixNano(), ls.total),
+			Method:    rec.Method,
+			Path:      rec.Path,
+			Status:    rec.Status,
+			Duration:  rec.Duration,
+			RemoteIP:  rec.IP,
+			UserAgent: "",
+			Timestamp: time.Now().Format(time.RFC3339),
+			User:      rec.User,
+			Error:     rec.Error,
+			Location:  "",
+			Detail:    rec.Detail,
+		})
+	}()
 }
 
 func (ls *LogStore) Snapshot() map[string]interface{} {
@@ -321,10 +349,55 @@ func handleDBAPI(w http.ResponseWriter, r *http.Request) {
 	// 查询指定表
 	limit := parseIntDefault(r.URL.Query().Get("limit"), 100)
 	offset := parseIntDefault(r.URL.Query().Get("offset"), 0)
+	page := parseIntDefault(r.URL.Query().Get("page"), 1)
+	searchQuery := r.URL.Query().Get("q")
 
 	// 安全检查表名
 	if !isValidTableName(table) {
 		jsonError(w, 400, "无效的表名")
+		return
+	}
+
+	// Bleve full-text search for request_logs
+	if table == "request_logs" && searchQuery != "" {
+		docs, total, err := searchQueryBleve(
+			searchQuery,
+			r.URL.Query().Get("method"),
+			r.URL.Query().Get("path"),
+			r.URL.Query().Get("status"),
+			page, limit,
+		)
+		if err != nil {
+			jsonError(w, 500, "搜索失败: "+err.Error())
+			return
+		}
+		results := make([]map[string]interface{}, 0, len(docs))
+		for _, doc := range docs {
+			results = append(results, map[string]interface{}{
+				"id":         doc.ID,
+				"method":     doc.Method,
+				"path":       doc.Path,
+				"status":     doc.Status,
+				"duration":   doc.Duration,
+				"remote_ip":  doc.RemoteIP,
+				"user_agent": doc.UserAgent,
+				"timestamp":  doc.Timestamp,
+				"user":       doc.User,
+				"error":      doc.Error,
+				"location":   doc.Location,
+				"detail":     doc.Detail,
+			})
+		}
+		jsonOK(w, map[string]interface{}{
+			"columns":  []string{"id", "method", "path", "status", "duration", "remote_ip", "user_agent", "timestamp", "user", "error", "location", "detail"},
+			"rows":     results,
+			"count":    total,
+			"table":    table,
+			"search":   true,
+			"query":    searchQuery,
+			"page":     page,
+			"per_page": limit,
+		})
 		return
 	}
 
@@ -749,4 +822,391 @@ func hashPassword(pwd string) string {
 // Silence unused import warnings
 var _ = sql.ErrNoRows
 var _ = io.Discard
-var _ = log.Println
+var _ = stdlog.Println
+
+// ══════════════════════════════════════════
+// WebSocket 服务器
+// ══════════════════════════════════════════
+
+var wsUpgrader = websocket.Upgrader{
+	CheckOrigin: func(r *http.Request) bool {
+		return true
+	},
+	ReadBufferSize:  1024,
+	WriteBufferSize: 1024,
+}
+
+type wsClient struct {
+	conn    *websocket.Conn
+	send    chan []byte
+	filters map[string]string
+	mu      sync.Mutex
+}
+
+type wsServer struct {
+	clients    map[*wsClient]bool
+	broadcast  chan []byte
+	register   chan *wsClient
+	unregister chan *wsClient
+	mu         sync.RWMutex
+}
+
+var ws *wsServer
+
+func initWS() {
+	ws = &wsServer{
+		clients:    make(map[*wsClient]bool),
+		broadcast:  make(chan []byte, 256),
+		register:   make(chan *wsClient),
+		unregister: make(chan *wsClient),
+	}
+	go ws.run()
+	stdlog.Println("[WS] WebSocket 服务器已启动")
+}
+
+func (s *wsServer) run() {
+	for {
+		select {
+		case client := <-s.register:
+			s.mu.Lock()
+			s.clients[client] = true
+			s.mu.Unlock()
+			stdlog.Printf("[WS] Client connected. Total: %d", len(s.clients))
+		case client := <-s.unregister:
+			s.mu.Lock()
+			if _, ok := s.clients[client]; ok {
+				delete(s.clients, client)
+				close(client.send)
+			}
+			s.mu.Unlock()
+			stdlog.Printf("[WS] Client disconnected. Total: %d", len(s.clients))
+		case message := <-s.broadcast:
+			s.mu.RLock()
+			for client := range s.clients {
+				select {
+				case client.send <- message:
+				default:
+				}
+			}
+			s.mu.RUnlock()
+		}
+	}
+}
+
+func wsBroadcast(data []byte) {
+	if ws == nil {
+		return
+	}
+	select {
+	case ws.broadcast <- data:
+	default:
+	}
+}
+
+func handleWS(w http.ResponseWriter, r *http.Request) {
+	if ws == nil {
+		http.Error(w, "WebSocket not initialized", http.StatusServiceUnavailable)
+		return
+	}
+
+	conn, err := wsUpgrader.Upgrade(w, r, nil)
+	if err != nil {
+		stdlog.Printf("[WS] Upgrade error: %v", err)
+		return
+	}
+
+	client := &wsClient{
+		conn:    conn,
+		send:    make(chan []byte, 256),
+		filters: make(map[string]string),
+	}
+
+	ws.register <- client
+
+	conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+	conn.WriteMessage(websocket.PingMessage, nil)
+	conn.SetWriteDeadline(time.Time{})
+
+	go clientWritePump(client)
+	go clientReadPump(client)
+}
+
+func clientReadPump(c *wsClient) {
+	defer func() {
+		ws.unregister <- c
+		c.conn.Close()
+	}()
+
+	c.conn.SetReadLimit(4096)
+	c.conn.SetReadDeadline(time.Now().Add(60 * time.Second))
+	c.conn.SetPongHandler(func(string) error {
+		c.conn.SetReadDeadline(time.Now().Add(60 * time.Second))
+		return nil
+	})
+
+	for {
+		_, message, err := c.conn.ReadMessage()
+		if err != nil {
+			if websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseAbnormalClosure) {
+				stdlog.Printf("[WS] Read error: %v", err)
+			}
+			break
+		}
+
+		var cmd map[string]interface{}
+		if json.Unmarshal(message, &cmd) == nil {
+			if filtersRaw, ok := cmd["filters"].(map[string]interface{}); ok {
+				c.mu.Lock()
+				for k, v := range filtersRaw {
+					if vs, ok := v.(string); ok {
+						c.filters[k] = vs
+					}
+				}
+				c.mu.Unlock()
+			}
+			if cmd["type"] == "ping" {
+				c.mu.Lock()
+				resp, _ := json.Marshal(map[string]interface{}{"type": "pong", "time": time.Now().Unix()})
+				c.mu.Unlock()
+				select {
+				case c.send <- resp:
+				default:
+				}
+			}
+		}
+	}
+}
+
+func clientWritePump(c *wsClient) {
+	ticker := time.NewTicker(30 * time.Second)
+	defer func() {
+		ticker.Stop()
+		c.conn.Close()
+	}()
+
+	for {
+		select {
+		case message, ok := <-c.send:
+			c.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+			if !ok {
+				c.conn.WriteMessage(websocket.CloseMessage, []byte{})
+				return
+			}
+
+			var msgData map[string]interface{}
+			if json.Unmarshal(message, &msgData) == nil {
+				if _, hasType := msgData["type"]; !hasType {
+					wrapped := map[string]interface{}{
+						"type": "log",
+						"data": msgData,
+					}
+					message, _ = json.Marshal(wrapped)
+				}
+			}
+
+			if err := c.conn.WriteMessage(websocket.TextMessage, message); err != nil {
+				return
+			}
+
+		case <-ticker.C:
+			c.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+			if err := c.conn.WriteMessage(websocket.PingMessage, nil); err != nil {
+				return
+			}
+		}
+	}
+}
+
+// ══════════════════════════════════════════
+// Bleve 全文索引
+// ══════════════════════════════════════════
+
+type RequestLogDoc struct {
+	ID        string `json:"id"`
+	Method    string `json:"method"`
+	Path      string `json:"path"`
+	Status    int    `json:"status"`
+	Duration  int64  `json:"duration_ms"`
+	RemoteIP  string `json:"remote_ip"`
+	UserAgent string `json:"user_agent"`
+	Timestamp string `json:"timestamp"`
+	User      string `json:"user"`
+	Error     bool   `json:"error"`
+	Location  string `json:"location"`
+	Detail    string `json:"detail"`
+}
+
+var bleveIdx bleve.Index
+var bleveMu sync.RWMutex
+
+func initBleveIndex(indexPath string) error {
+	os.MkdirAll(filepath.Dir(indexPath), 0755)
+
+	var err error
+	bleveIdx, err = bleve.Open(indexPath)
+	if err == nil {
+		stdlog.Printf("[Bleve] Opened existing index: %s", indexPath)
+		return nil
+	}
+
+	stdlog.Printf("[Bleve] Creating new index: %s", indexPath)
+
+	// Build index mapping
+	indexMapping := bleve.NewIndexMapping()
+	docMapping := bleve.NewDocumentMapping()
+
+	// Add field mappings for request_logs
+	methodField := bleve.NewTextFieldMapping()
+	docMapping.AddFieldMappingsAt("method", methodField)
+
+	pathField := bleve.NewTextFieldMapping()
+	docMapping.AddFieldMappingsAt("path", pathField)
+
+	statusField := bleve.NewNumericFieldMapping()
+	docMapping.AddFieldMappingsAt("status", statusField)
+
+	durationField := bleve.NewNumericFieldMapping()
+	docMapping.AddFieldMappingsAt("duration_ms", durationField)
+
+	ipField := bleve.NewTextFieldMapping()
+	docMapping.AddFieldMappingsAt("remote_ip", ipField)
+
+	uaField := bleve.NewTextFieldMapping()
+	docMapping.AddFieldMappingsAt("user_agent", uaField)
+
+	userField := bleve.NewTextFieldMapping()
+	docMapping.AddFieldMappingsAt("user", userField)
+
+	errorField := bleve.NewBooleanFieldMapping()
+	docMapping.AddFieldMappingsAt("error", errorField)
+
+	locationField := bleve.NewTextFieldMapping()
+	docMapping.AddFieldMappingsAt("location", locationField)
+
+	detailField := bleve.NewTextFieldMapping()
+	docMapping.AddFieldMappingsAt("detail", detailField)
+
+	indexMapping.DefaultMapping = docMapping
+
+	bleveIdx, err = bleve.New(indexPath, indexMapping)
+	if err != nil {
+		return fmt.Errorf("failed to create bleve index: %w", err)
+	}
+
+	stdlog.Printf("[Bleve] Index created successfully")
+	return nil
+}
+
+func searchIndexAsync(doc RequestLogDoc) {
+	go func() {
+		bleveMu.RLock()
+		idx := bleveIdx
+		bleveMu.RUnlock()
+
+		if idx == nil {
+			return
+		}
+		if err := idx.Index(doc.ID, doc); err != nil {
+			stdlog.Printf("[Bleve] Index error: %v", err)
+		}
+	}()
+}
+
+func searchQueryBleve(queryStr, method, path, status string, page, perPage int) ([]RequestLogDoc, int64, error) {
+	bleveMu.RLock()
+	idx := bleveIdx
+	bleveMu.RUnlock()
+
+	if idx == nil {
+		return nil, 0, fmt.Errorf("search index not initialized")
+	}
+
+	if page < 1 {
+		page = 1
+	}
+	if perPage < 1 || perPage > 1000 {
+		perPage = 100
+	}
+
+	var queries []bq.Query
+
+	if queryStr != "" {
+		queries = append(queries, bq.NewQueryStringQuery(queryStr))
+	}
+	if method != "" {
+		queries = append(queries, bq.NewTermQuery(method))
+	}
+	if status != "" {
+		var statusInt int
+		fmt.Sscanf(status, "%d", &statusInt)
+		if statusInt > 0 {
+			min := float64(statusInt)
+			max := float64(statusInt)
+			queries = append(queries, bq.NewNumericRangeQuery(&min, &max))
+		}
+	}
+	if path != "" {
+		queries = append(queries, bq.NewWildcardQuery(path))
+	}
+
+	var bleveQuery bq.Query
+	if len(queries) == 0 {
+		bleveQuery = bq.NewMatchAllQuery()
+	} else if len(queries) == 1 {
+		bleveQuery = queries[0]
+	} else {
+		bleveQuery = bq.NewConjunctionQuery(queries)
+	}
+
+	search := bleve.NewSearchRequest(bleveQuery)
+	search.From = (page - 1) * perPage
+	search.Size = perPage
+	search.SortBy([]string{"-timestamp"})
+
+	result, err := idx.Search(search)
+	if err != nil {
+		return nil, 0, fmt.Errorf("search failed: %w", err)
+	}
+
+	var docs []RequestLogDoc
+	for _, hit := range result.Hits {
+		doc := RequestLogDoc{
+			ID: hit.ID,
+		}
+		if hit.Fields != nil {
+			if v, ok := hit.Fields["method"].(string); ok {
+				doc.Method = v
+			}
+			if v, ok := hit.Fields["path"].(string); ok {
+				doc.Path = v
+			}
+			if v, ok := hit.Fields["status"].(float64); ok {
+				doc.Status = int(v)
+			}
+			if v, ok := hit.Fields["duration_ms"].(float64); ok {
+				doc.Duration = int64(v)
+			}
+			if v, ok := hit.Fields["remote_ip"].(string); ok {
+				doc.RemoteIP = v
+			}
+			if v, ok := hit.Fields["user_agent"].(string); ok {
+				doc.UserAgent = v
+			}
+			if v, ok := hit.Fields["user"].(string); ok {
+				doc.User = v
+			}
+			if v, ok := hit.Fields["error"].(bool); ok {
+				doc.Error = v
+			}
+			if v, ok := hit.Fields["location"].(string); ok {
+				doc.Location = v
+			}
+			if v, ok := hit.Fields["detail"].(string); ok {
+				doc.Detail = v
+			}
+		}
+		docs = append(docs, doc)
+	}
+
+	return docs, int64(result.Total), nil
+}
