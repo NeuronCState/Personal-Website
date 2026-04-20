@@ -722,6 +722,11 @@ function switchPage(pageName) {
     if (wallFab) {
         wallFab.style.display = (pageName === 'wall') ? 'flex' : 'none';
     }
+
+    // 资讯页: 加载 RSS 订阅内容
+    if (pageName === 'news' && typeof newsOnPageShow === 'function') {
+        newsOnPageShow();
+    }
 }
 
 // ★ 页面切换后钩子 — 供 motion.js 的滑动/GSAP 切页调用

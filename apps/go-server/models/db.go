@@ -112,6 +112,44 @@ func InitDB(projectRoot string) error {
 	CREATE INDEX IF NOT EXISTS idx_notifications_user_id ON notifications(user_id);
 	CREATE INDEX IF NOT EXISTS idx_notifications_is_read ON notifications(is_read);
 	CREATE INDEX IF NOT EXISTS idx_feedbacks_user_id ON feedbacks(user_id);
+
+	-- RSS 订阅聚合器
+	CREATE TABLE IF NOT EXISTS rss_sources (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		user_id INTEGER REFERENCES users(id),
+		title VARCHAR(200) DEFAULT '',
+		url VARCHAR(500) NOT NULL,
+		category VARCHAR(50) DEFAULT 'other',
+		last_fetch DATETIME,
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
+
+	CREATE TABLE IF NOT EXISTS rss_items (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		source_id INTEGER REFERENCES rss_sources(id),
+		title VARCHAR(200) DEFAULT '',
+		link VARCHAR(500) DEFAULT '',
+		description TEXT DEFAULT '',
+		pub_date DATETIME,
+		is_read BOOLEAN DEFAULT 0,
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
+
+	-- 站内公告
+	CREATE TABLE IF NOT EXISTS announcements (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		title VARCHAR(200) NOT NULL,
+		content TEXT NOT NULL,
+		is_pinned BOOLEAN DEFAULT 0,
+		is_active BOOLEAN DEFAULT 1,
+		author_id INTEGER REFERENCES users(id),
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_rss_sources_user_id ON rss_sources(user_id);
+	CREATE INDEX IF NOT EXISTS idx_rss_items_source_id ON rss_items(source_id);
+	CREATE INDEX IF NOT EXISTS idx_rss_items_pub_date ON rss_items(pub_date);
+	CREATE INDEX IF NOT EXISTS idx_announcements_is_active ON announcements(is_active);
 	`
 	if _, err = DB.Exec(tables); err != nil {
 		return fmt.Errorf("create tables: %w", err)

@@ -248,6 +248,247 @@ body{overflow:visible!important;overflow-y:auto!important;overflow-x:hidden!impo
 
         
   <script type="module" crossorigin="" src="./src/main.js"></script>
+  <script type="module" crossorigin="" src="./js/weather.js"></script>
+  <script type="module" crossorigin="" src="./js/news.js"></script>
+  <style>
+  /* ── Weather Widget ── */
+  .weather-widget {
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+  }
+  .weather-toggle-btn {
+    background: var(--bg-glass-thick);
+    border: 1px solid var(--border-color);
+    border-radius: 20px;
+    padding: 4px 10px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--text-primary);
+    font-size: 0.82rem;
+    font-weight: 600;
+    transition: border-color 0.2s, background 0.2s;
+  }
+  .weather-toggle-btn:hover {
+    border-color: var(--accent);
+    background: var(--accent-light);
+  }
+  .weather-panel {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    width: 240px;
+    background: var(--bg-elevated, var(--bg-glass-thick));
+    border: 1px solid var(--glass-border);
+    border-radius: 14px;
+    box-shadow: var(--glass-shadow-lg);
+    backdrop-filter: blur(16px);
+    z-index: 200;
+    overflow: hidden;
+  }
+  .weather-panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.7rem 0.85rem;
+    border-bottom: 1px solid var(--border-color);
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    background: var(--bg-glass-thick);
+  }
+  .weather-close-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--text-tertiary);
+    font-size: 1rem;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.2s, color 0.2s;
+  }
+  .weather-close-btn:hover {
+    background: var(--accent-light);
+    color: var(--accent);
+  }
+  .weather-panel-body {
+    padding: 0.85rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+  .weather-main {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .weather-main-icon { font-size: 1.8rem; }
+  .weather-main-temp { font-size: 1.4rem; font-weight: 700; color: var(--text-primary); }
+  .weather-main-desc { font-size: 0.85rem; color: var(--text-secondary); }
+  .weather-details {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.4rem;
+  }
+  .weather-detail-item {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+  }
+  .weather-city-input {
+    display: flex;
+    gap: 0.4rem;
+    margin-top: 0.2rem;
+  }
+  .weather-city-input input {
+    flex: 1;
+    min-width: 0;
+    padding: 0.3rem 0.6rem;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--bg-glass);
+    color: var(--text-primary);
+    font-size: 0.78rem;
+    font-family: inherit;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .weather-city-input input:focus { border-color: var(--accent); }
+  .weather-city-input button {
+    padding: 0.3rem 0.7rem;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    transition: background 0.2s;
+  }
+  .weather-city-input button:hover { background: var(--accent-hover); }
+
+  /* ── News / RSS Page ── */
+  .news-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    margin-bottom: 1rem;
+  }
+  .news-toolbar-left,
+  .news-toolbar-right {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .news-sources-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+  }
+  .news-source-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.65rem 0.85rem;
+    border-radius: var(--radius-md);
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+  .news-source-info {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    flex: 1;
+    min-width: 0;
+  }
+  .news-source-title { font-weight: 600; font-size: 0.88rem; color: var(--text-primary); }
+  .news-source-category { font-size: 0.72rem; color: var(--accent); }
+  .news-source-meta { font-size: 0.72rem; color: var(--text-tertiary); }
+  .news-source-actions { display: flex; gap: 0.3rem; flex-shrink: 0; }
+  .btn-small { padding: 0.25rem 0.6rem; font-size: 0.78rem; }
+  .news-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    margin: 1rem 0;
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+  }
+  .news-empty {
+    text-align: center;
+    padding: 2rem;
+    color: var(--text-tertiary);
+    font-size: 0.88rem;
+  }
+  .news-item { cursor: pointer; }
+  .news-item-read { opacity: 0.6; }
+  .news-read-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-size: 0.68rem;
+    background: var(--bg-glass);
+    color: var(--text-tertiary);
+  }
+  .news-item-link {
+    color: var(--accent);
+    text-decoration: none;
+    font-size: 0.85rem;
+    padding: 2px 6px;
+    border-radius: 4px;
+    transition: background 0.2s;
+  }
+  .news-item-link:hover { background: var(--accent-light); }
+  .news-filter-label {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+  .news-filter-label input { accent-color: var(--accent); width: 14px; height: 14px; }
+  .news-source-form { display: flex; flex-direction: column; gap: 0.8rem; }
+  .form-group { display: flex; flex-direction: column; gap: 0.3rem; }
+  .form-group label { font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); }
+  .news-source-form input,
+  .news-source-form select {
+    padding: 0.55rem 0.75rem;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    font-size: 0.88rem;
+    background: var(--bg-glass);
+    color: var(--text-primary);
+    font-family: inherit;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .news-source-form input:focus,
+  .news-source-form select:focus { border-color: var(--accent); }
+  @media (max-width: 600px) {
+    .weather-panel { right: -60px; }
+    .news-toolbar { flex-direction: column; align-items: flex-start; }
+  }
+  </style>
+  <script type="module" crossorigin="" src="./js/weather.js"></script>
+  <script type="module" crossorigin="" src="./js/news.js"></script>
   <link rel="modulepreload" crossorigin="" href="/chunks/modulepreload-polyfill-B5Qt9EMX-apple.mjs">
   <link rel="stylesheet" crossorigin="" href="/assets/main-DT7GsgTc-apple.css">
   <style>
@@ -591,6 +832,7 @@ body{overflow:visible!important;overflow-y:auto!important;overflow-x:hidden!impo
                 <li><a href="#" class="nav-link nav-page-link nav-hover-lift" data-page="postprocess" data-page-nav-bound="1" style="">后处理(Beta)</a></li>
                 <li><a href="#" class="nav-link nav-page-link nav-hover-lift" data-page="monitor" data-page-nav-bound="1" style="">Monitor</a></li>
                 <li><a href="#" class="nav-link nav-page-link nav-hover-lift" data-page="zectrix" data-page-nav-bound="1" style="">Zectrix</a></li>
+                <li><a href="#" class="nav-link nav-page-link nav-hover-lift" data-page="news" data-page-nav-bound="1" style="">资讯</a></li>
                 <li><a href="#" class="nav-link nav-page-link nav-hover-lift" data-page="about" data-page-nav-bound="1" style="">关于</a></li>
                 <li><a href="/local-1027/" class="nav-link nav-hover-lift" target="_blank" rel="noopener" style="">本地服务 ↗</a></li>
             </ul>
@@ -606,6 +848,36 @@ body{overflow:visible!important;overflow-y:auto!important;overflow-x:hidden!impo
                     <span class="music-icon music-icon-off"><svg class="sf-icon" width="18" height="18"><use href="#ic-music-note"></use></svg></span>
                     <span class="music-icon music-icon-on" style="display:none;"><svg class="sf-icon" width="18" height="18"><use href="#ic-music-note"></use></svg></span>
                 </button>
+                <!-- Weather Widget -->
+                <div id="weather-widget" class="weather-widget" title="天气" style="display:none;">
+                    <button class="weather-toggle-btn" onclick="toggleWeatherWidget()" aria-label="天气">
+                        <span id="weather-icon-text">🌡️</span>
+                        <span id="weather-temp-text">--°</span>
+                    </button>
+                    <div id="weather-panel" class="weather-panel" style="display:none;">
+                        <div class="weather-panel-header">
+                            <span id="weather-city-text">--</span>
+                            <button class="weather-close-btn" onclick="toggleWeatherWidget()" aria-label="关闭">×</button>
+                        </div>
+                        <div class="weather-panel-body">
+                            <div class="weather-main">
+                                <span class="weather-main-icon" id="weather-main-icon">🌡️</span>
+                                <span class="weather-main-temp" id="weather-main-temp">--°C</span>
+                                <span class="weather-main-desc" id="weather-main-desc">--</span>
+                            </div>
+                            <div class="weather-details">
+                                <div class="weather-detail-item"><span>💧</span><span id="weather-humidity">--%</span></div>
+                                <div class="weather-detail-item"><span>💨</span><span id="weather-wind">--km/h</span></div>
+                                <div class="weather-detail-item"><span>🌡️</span><span id="weather-pressure">--hPa</span></div>
+                                <div class="weather-detail-item"><span>☀️</span><span id="weather-uv">--</span></div>
+                            </div>
+                            <div class="weather-city-input">
+                                <input type="text" id="weather-city-input" placeholder="输入城市名，如 Shanghai" onkeydown="if(event.key==='Enter')fetchWeather()">
+                                <button onclick="fetchWeather()">查询</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
                 <button class="auth-btn auth-btn-mobile" style="opacity: 1;">登录</button>
             </div>
         </div>
@@ -671,6 +943,73 @@ body{overflow:visible!important;overflow-y:auto!important;overflow-x:hidden!impo
                     <span class="blog-stats">0 赞 · 2 评论 · 24 浏览</span>
                 </div>
             </div></div>
+                </div>
+            </section>
+        </div>
+
+        <!-- News / RSS Page -->
+        <div id="news-page" class="page page-hidden">
+            <section class="hero hero-blog">
+                <div class="container hero-content">
+                    <div class="hero-text">
+                        <h1 class="hero-title mo" style="will-change: auto; translate: none; rotate: none; scale: none; transform: translate(0px, 0px); opacity: 1;" data-revealed="true">资讯</h1>
+                        <p class="hero-subtitle mo" style="will-change: auto; translate: none; rotate: none; scale: none; transform: translate(0px, 0px); opacity: 1;" data-revealed="true">RSS 订阅聚合 · 资讯一站通</p>
+                    </div>
+                </div>
+            </section>
+            <section class="blog-list-section">
+                <div class="container">
+                    <div class="news-toolbar">
+                        <div class="news-toolbar-left">
+                            <h2 class="section-title mo" style="will-change: auto;" data-revealed="true">订阅源</h2>
+                            <button class="btn btn-primary" onclick="newsShowAddSource()" id="news-add-btn" style="display:none;">+ 添加订阅源</button>
+                        </div>
+                        <div class="news-toolbar-right">
+                            <label class="news-filter-label"><input type="checkbox" id="news-show-unread" onchange="newsLoadFeed()">只看未读</label>
+                            <button class="btn btn-secondary" onclick="newsRefreshAll()" id="news-refresh-btn" style="display:none;">🔄 刷新</button>
+                            <button class="btn btn-secondary" onclick="newsMarkAllRead()" id="news-markread-btn" style="display:none;">全部已读</button>
+                        </div>
+                    </div>
+                    <!-- Sources -->
+                    <div id="news-sources-section">
+                        <div id="news-sources-list" class="news-sources-list"></div>
+                    </div>
+                    <!-- Add Source Modal -->
+                    <div id="news-add-source-modal" class="modal" style="display:none;">
+                        <div class="modal-content">
+                            <span class="close-btn" onclick="closeNewsAddSourceModal()">×</span>
+                            <h2>添加订阅源</h2>
+                            <div class="news-source-form">
+                                <div class="form-group">
+                                    <label>订阅地址 (RSS/Atom)</label>
+                                    <input type="url" id="news-feed-url" placeholder="https://example.com/feed.xml" style="width:100%;padding:0.5rem;">
+                                </div>
+                                <div class="form-group">
+                                    <label>分类</label>
+                                    <select id="news-feed-category" style="width:100%;padding:0.5rem;">
+                                        <option value="tech">科技</option>
+                                        <option value="news">资讯</option>
+                                        <option value="blog">博客</option>
+                                        <option value="other">其他</option>
+                                    </select>
+                                </div>
+                                <button class="btn btn-primary" onclick="newsAddSource()">添加并抓取</button>
+                                <p id="news-add-error" style="color:#e74c3c;margin-top:0.5rem;"></p>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Feed -->
+                    <h2 class="section-title mo" style="will-change: auto; margin-top:2rem;" data-revealed="true">文章流</h2>
+                    <div class="news-pagination">
+                        <button class="btn btn-secondary" onclick="newsPrevPage()" id="news-prev-btn">← 上一页</button>
+                        <span id="news-page-info">第 1 页</span>
+                        <button class="btn btn-secondary" onclick="newsNextPage()" id="news-next-btn">下一页 →</button>
+                    </div>
+                    <div class="blog-list" id="news-feed-list"><p class="news-empty">登录后查看订阅内容</p></div>
+                    <div class="news-pagination">
+                        <button class="btn btn-secondary" onclick="newsPrevPage()" id="news-prev-btn-bottom">← 上一页</button>
+                        <button class="btn btn-secondary" onclick="newsNextPage()" id="news-next-btn-bottom">下一页 →</button>
+                    </div>
                 </div>
             </section>
         </div>

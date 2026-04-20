@@ -171,6 +171,28 @@ func main() {
 	mux.HandleFunc("POST /api/notifications/read", AuthRequired(h.HandleMarkNotificationsRead))
 	mux.HandleFunc("GET /api/notifications/unread-count", AuthRequired(h.HandleUnreadCount))
 
+	// ══════════════════════════════
+	// 天气
+	// ══════════════════════════════
+	mux.HandleFunc("GET /api/weather", handleWeather)
+
+	// ══════════════════════════════
+	// RSS 订阅聚合器
+	// ══════════════════════════════
+	mux.HandleFunc("GET /api/rss/sources", h.HandleListRSSSources)
+	mux.HandleFunc("POST /api/rss/sources", AuthRequired(h.HandleAddRSSSource))
+	mux.HandleFunc("DELETE /api/rss/sources/{id}", AuthRequired(h.HandleDeleteRSSSource))
+	mux.HandleFunc("GET /api/rss/feed", AuthRequired(h.HandleGetRSSFeed))
+	mux.HandleFunc("POST /api/rss/read", AuthRequired(h.HandleMarkRSSItemRead))
+	mux.HandleFunc("POST /api/rss/refresh", AuthRequired(h.HandleRefreshRSS))
+
+	// ══════════════════════════════
+	// 站内公告
+	// ══════════════════════════════
+	mux.HandleFunc("GET /api/announcements", h.HandleGetAnnouncements)
+	mux.HandleFunc("POST /api/announcements", AuthRequired(h.HandleCreateAnnouncement))
+	mux.HandleFunc("DELETE /api/announcements/{id}", AuthRequired(h.HandleDeleteAnnouncement))
+
 	// Upload & Feedback
 	mux.HandleFunc("POST /api/blog/upload", AuthRequired(h.HandleUploadFile))
 	mux.HandleFunc("POST /api/feedback", AuthRequired(h.HandleSubmitFeedback))
