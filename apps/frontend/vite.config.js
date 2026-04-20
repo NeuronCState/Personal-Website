@@ -2,6 +2,8 @@ import { defineConfig } from 'vite'
 import { resolve, dirname } from 'path'
 import { fileURLToPath } from 'url'
 import compression from 'vite-plugin-compression'
+import wasm from 'vite-plugin-wasm'
+import topLevelAwait from 'vite-plugin-top-level-await'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
@@ -12,42 +14,34 @@ export default defineConfig({
   root: __dirname,
   base: './',
   publicDir: 'public',
+  plugins: [
+    wasm(),
+    topLevelAwait(),
+    // Gzip / Brotli compression
+    compression({ algorithm: 'gzip', ext: '.gz', threshold: 8192 }),
+    compression({ algorithm: 'brotliCompress', ext: '.br', threshold: 8192 }),
+  ],
+  optimizeDeps: {
+    exclude: ['neuron-gpu'],
+  },
   build: {
     outDir: resolve(__dirname, 'dist'),
     emptyOutDir: true,
     sourcemap: false,
-    // CSS code splitting
     cssCodeSplit: true,
-    // Minify with esbuild (built-in)
     minify: 'esbuild',
-    // Rollup options
     rollupOptions: {
       input: resolve(__dirname, 'index.html'),
       output: {
         assetFileNames: 'assets/[name]-[hash][extname]',
         chunkFileNames: 'assets/[name]-[hash].js',
         entryFileNames: 'assets/[name]-[hash].js',
-        // Manual chunks for better caching
         manualChunks: {
           'vendor': ['vite-plugin-legacy'],
         },
       }
-    },
+    }
   },
-  plugins: [
-    // Gzip / Brotli compression
-    compression({
-      algorithm: 'gzip',
-      ext: '.gz',
-      threshold: 8192,
-    }),
-    compression({
-      algorithm: 'brotliCompress',
-      ext: '.br',
-      threshold: 8192,
-    }),
-  ],
-  // Dev server for local testing
   server: {
     port: 5173,
     strictPort: true,
@@ -57,9 +51,5 @@ export default defineConfig({
         changeOrigin: true,
       },
     },
-  },
-  // Optimize deps
-  optimizeDeps: {
-    include: [],
   },
 })
